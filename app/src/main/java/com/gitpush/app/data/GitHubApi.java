@@ -610,6 +610,7 @@ public class GitHubApi {
         Asset a = new Asset();
         a.id = aj.optLong("id"); a.name = aj.optString("name"); a.size = aj.optLong("size"); a.downloads = aj.optInt("download_count");
         a.url = aj.optString("browser_download_url"); a.contentType = aj.optString("content_type");
+        a.label = aj.isNull("label") ? "" : aj.optString("label"); a.createdAt = aj.optString("created_at");
         return a;
     }
 
@@ -635,6 +636,15 @@ public class GitHubApi {
     }
 
     public void deleteRelease(String owner, String repo, long id) throws ApiException { ok(call("DELETE", rp(owner, repo) + "/releases/" + id, null)); }
+
+    /** Renames an asset and/or changes its label (pass null to leave a field unchanged). */
+    public Asset updateAsset(String owner, String repo, long assetId, String name, String label) throws ApiException {
+        JSONObject j = new JSONObject();
+        try { if (name != null) j.put("name", name); if (label != null) j.put("label", label); } catch (JSONException ignored) { }
+        return parseAsset(ok(call("PATCH", rp(owner, repo) + "/releases/assets/" + assetId, jsonBody(j))).json());
+    }
+
+    public Release release(String owner, String repo, long id) throws ApiException { return parseRelease(ok(call("GET", rp(owner, repo) + "/releases/" + id, null)).json()); }
 
     public void deleteAsset(String owner, String repo, long assetId) throws ApiException { ok(call("DELETE", rp(owner, repo) + "/releases/assets/" + assetId, null)); }
 

@@ -8,8 +8,8 @@ import android.webkit.MimeTypeMap;
 import androidx.documentfile.provider.DocumentFile;
 
 import com.gitpush.app.GitPushApp;
+import com.gitpush.app.Transfers;
 import com.gitpush.app.data.GitHubApi;
-import com.gitpush.app.util.PathUtils;
 
 import java.io.OutputStream;
 import java.util.Locale;
@@ -85,26 +85,21 @@ public final class Downloader {
         if (res != Activity.RESULT_OK || data == null || data.getData() == null || pendingJob == null) { pendingJob = null; return true; }
         final Uri uri = data.getData();
         final String want = pendingName;
-        final Job job = pendingJob; final Runnable abort = pendingAbort; pendingJob = null;
-        final GitPushApp app = GitPushApp.get();
-        final ProgressDlg dlg = new ProgressDlg(a, "Downloading", "⬇", abort);
-        app.io.execute(() -> {
-            String err = null;
-            try (OutputStream os = a.getContentResolver().openOutputStream(uri)) { job.write(os, cb(app, dlg)); }
-            catch (Exception e) { err = e.getMessage() != null ? e.getMessage() : e.toString(); }
+        final Job job = pendingJob; pendingJob = null;
+        final android.content.Context app = GitPushApp.get();
+        Ui.toast(a, "Download started – it keeps running in the background");
+        Transfers.submit("Download", want, t -> {
+            try (OutputStream os = Transfers.guard(app.getContentResolver().openOutputStream(uri), t)) { job.write(os, (d, tt) -> t.progress(d, tt)); }
+            catch (Exception e) { try { android.provider.DocumentsContract.deleteDocument(app.getContentResolver(), uri); } catch (Exception ignored) { } throw e; }
             String shown = want;
-            try { shown = fixName(a, uri, want); } catch (Exception ignored) { }
-            final String fe = err, fs = shown;
-            app.main.post(() -> { dlg.close(); Ui.toast(a, fe == null ? "Saved " + fs : "Download failed: " + fe); });
+            try { shown = fixName(app, uri, want); } catch (Exception ignored) { }
+            t.openUri = uri.toString();
+            t.note = "Saved " + shown;
         });
         return true;
     }
 
     // ------------------------------------------------------------------ internals
-    private static GitHubApi.ProgressCb cb(final GitPushApp app, final ProgressDlg dlg) {
-        return (done, total) -> app.main.post(() -> dlg.set(PathUtils.formatSize(done) + (total > 0 ? " / " + PathUtils.formatSize(total) : ""), total > 0 ? (float) done / total : -1f));
-    }
-
     private static void saveAs(Activity a) {
         a.startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
                 .setType(pendingMime).putExtra(Intent.EXTRA_TITLE, pendingName), REQ);
@@ -119,25 +114,23 @@ public final class Downloader {
     }
 
     private static void run(final Activity a, final Uri tree) {
-        final Job job = pendingJob; final String name = pendingName, mime = pendingMime; final Runnable abort = pendingAbort;
+        final Job job = pendingJob; final String name = pendingName, mime = pendingMime;
         pendingJob = null;
-        final GitPushApp app = GitPushApp.get();
-        final ProgressDlg dlg = new ProgressDlg(a, "Downloading", "⬇", abort);
-        app.io.execute(() -> {
-            String err = null, shown = name;
-            try {
-                DocumentFile dir = DocumentFile.fromTreeUri(a, tree);
-                if (dir == null || !dir.canWrite()) throw new Exception("The chosen folder is not writable. Choose another folder (Android blocks the root of Download/storage – pick or create a sub-folder).");
-                String unique = uniqueName(dir, name);
-                DocumentFile f = dir.createFile(mime, unique);
-                if (f == null) throw new Exception("Could not create the file in that folder");
-                String made = f.getName();
-                if (made != null && !made.equals(unique)) { try { f.renameTo(unique); } catch (Exception ignored) { } }
-                shown = f.getName() == null ? unique : f.getName();
-                try (OutputStream os = a.getContentResolver().openOutputStream(f.getUri())) { job.write(os, cb(app, dlg)); }
-            } catch (Exception e) { err = e.getMessage() != null ? e.getMessage() : e.toString(); }
-            final String fe = err, fs = shown;
-            app.main.post(() -> { dlg.close(); Ui.toast(a, fe == null ? "Saved " + fs + " to " + folderLabel() : "Download failed: " + fe); });
+        final android.content.Context app = GitPushApp.get();
+        Ui.toast(a, "Download started – it keeps running in the background");
+        Transfers.submit("Download", name, t -> {
+            DocumentFile dir = DocumentFile.fromTreeUri(app, tree);
+            if (dir == null || !dir.canWrite()) throw new Exception("The chosen folder is not writable. Choose another folder (Android blocks the root of Download/storage – pick or create a sub-folder).");
+            String unique = uniqueName(dir, name);
+            DocumentFile f = dir.createFile(mime, unique);
+            if (f == null) throw new Exception("Could not create the file in that folder");
+            String made = f.getName();
+            if (made != null && !made.equals(unique)) { try { f.renameTo(unique); } catch (Exception ignored) { } }
+            String shown = f.getName() == null ? unique : f.getName();
+            try (OutputStream os = Transfers.guard(app.getContentResolver().openOutputStream(f.getUri()), t)) { job.write(os, (d, tt) -> t.progress(d, tt)); }
+            catch (Exception e) { try { f.delete(); } catch (Exception ignored) { } throw e; }
+            t.openUri = f.getUri().toString();
+            t.note = "Saved " + shown + " to " + folderLabel();
         });
     }
 
@@ -156,7 +149,7 @@ public final class Downloader {
     }
 
     /** After "Save as…": if the provider altered the name (e.g. "x.zip" -> "x.zip.bin" / "x.zip 1"), repair it. */
-    private static String fixName(Activity a, Uri uri, String want) {
+    private static String fixName(android.content.Context a, Uri uri, String want) {
         try {
             android.database.Cursor c = a.getContentResolver().query(uri, new String[]{android.provider.OpenableColumns.DISPLAY_NAME}, null, null, null);
             if (c == null) return want;

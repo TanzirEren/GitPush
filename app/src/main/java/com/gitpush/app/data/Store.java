@@ -88,6 +88,15 @@ public class Store {
     public String clientId() { return prefs.getString("client_id", ""); }
     public void clientId(String v) { prefs.edit().putString("client_id", v).apply(); }
 
+    // ---- Vercel (token stored encrypted) ----
+    private String memVercel = "";
+    public String vercelToken() { return secure != null ? secure.getString("vercel_token", "") : memVercel; }
+    public void vercelToken(String v) { if (secure != null) secure.edit().putString("vercel_token", v == null ? "" : v).apply(); else memVercel = v == null ? "" : v; }
+    /** Selected Vercel team id ("" = personal account). */
+    public String vercelTeam() { return prefs.getString("vercel_team", ""); }
+    public String vercelTeamName() { return prefs.getString("vercel_team_name", "Personal"); }
+    public void vercelTeam(String id, String name) { prefs.edit().putString("vercel_team", id == null ? "" : id).putString("vercel_team_name", name == null ? "Personal" : name).apply(); }
+
     // ---- AI assistant (key is stored encrypted) ----
     public String aiProvider() { return prefs.getString("ai_provider", "anthropic"); }
     public String aiBase() { return prefs.getString("ai_base", "https://api.anthropic.com"); }

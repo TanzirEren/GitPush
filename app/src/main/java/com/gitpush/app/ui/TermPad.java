@@ -48,7 +48,7 @@ public class TermPad extends LinearLayout {
         void collapse();
     }
 
-    private static final String[] TABS = {"Run", "Output", "Snippets", "AI", "Ports"};
+    private static final String[] TABS = {"Run", "Output", "Snippets", "AI", "Ports", "Files"};
 
     private final Activity a;
     private final Host host;
@@ -155,7 +155,8 @@ public class TermPad extends LinearLayout {
             case 1: buildOutput(); break;
             case 2: buildSnippets(); break;
             case 3: buildAi(); break;
-            default: buildPorts();
+            case 4: buildPorts(); break;
+            default: buildFiles();
         }
     }
 
@@ -363,7 +364,7 @@ public class TermPad extends LinearLayout {
         pollToken++;
         pollUntil = System.currentTimeMillis() + 10 * 60 * 1000L;
         if (outStatus != null) outStatus.setText("Waiting for output…");
-        poll(pollToken, 0);
+        poll(pollToken, 2200);
     }
 
     private void poll(final int token, long delay) {
@@ -387,7 +388,13 @@ public class TermPad extends LinearLayout {
                             if (outScroll != null) outScroll.post(() -> outScroll.fullScroll(View.FOCUS_DOWN));
                         }
                     }
-                    if (fs != null) { if (outStatus != null) outStatus.setText("Finished · " + fs.trim()); return; }
+                    if (fs != null) {
+                        if (outStatus != null) outStatus.setText("Finished · " + fs.trim());
+                        Runnable next = afterDone;
+                        afterDone = null;
+                        if (next != null) { if (fs.trim().equals("exit 0")) next.run(); else Ui.toast(a, "The command failed (" + fs.trim() + ") – nothing was fetched. See the Output tab."); }
+                        return;
+                    }
                     if (outStatus != null) outStatus.setText("Running…");
                     if (System.currentTimeMillis() < pollUntil) poll(token, 1500);
                 });
@@ -534,6 +541,84 @@ public class TermPad extends LinearLayout {
         final String lang = lastRunLang.isEmpty() ? ShellKit.lang(langId).label : lastRunLang;
         aiBusy("Fixing…");
         Ui.async(() -> CsAi.fixCode(store, lang, code, lastOut), r -> { aiResult = r; if (aiOut != null) aiOut.setText(r + "\n\n(Tap “To code box”, then Run.)"); }, e -> aiBusy(e.getMessage()));
+    }
+
+    // ------------------------------------------------------------------------------------ FILES
+    private Runnable afterDone;
+    private String lastPath = "app/build/outputs/apk/debug/*.apk";
+
+    private void buildFiles() {
+        LinearLayout col = pad();
+        col.addView(Ui.muted(a, "Bring files from the codespace to your phone (APKs, ZIPs, logs). The file is copied to a small read-only server inside the codespace and downloaded in the background – no browser download needed."));
+        final EditText path = Ui.input(a, "Path in the codespace (globs like *.apk work)", lastPath);
+        path.setTypeface(Ui.mono(a, false));
+        path.setTextSize(12);
+        path.setSingleLine(true);
+        path.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS | InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD);
+        col.addView(path, Ui.lp(a, Ui.MATCH, Ui.WRAP, 0, 8, 0, 0));
+        HorizontalScrollView hs = new HorizontalScrollView(a);
+        hs.setHorizontalScrollBarEnabled(false);
+        LinearLayout chips = Ui.hbox(a);
+        final String[][] presets = {{"Debug APK", "app/build/outputs/apk/debug/*.apk"}, {"Release APK", "app/build/outputs/apk/release/*.apk"}, {"Any ZIP here", "*.zip"}, {"Logs", "*.log"}};
+        for (final String[] pr : presets) chips.addView(Ui.chip(a, pr[0], false, v -> path.setText(pr[1])), Ui.lp(a, Ui.WRAP, Ui.WRAP, 0, 0, 6, 0));
+        hs.addView(chips);
+        col.addView(hs, Ui.lp(a, Ui.MATCH, Ui.WRAP, 0, 8, 0, 0));
+        LinearLayout row = Ui.hbox(a);
+        row.addView(small("⬇  Fetch to phone", true, v -> fetchFiles(path.getText().toString())), Ui.lp(a, Ui.WRAP, Ui.WRAP, 0, 0, 6, 0));
+        row.addView(small("🔨  Build APK + fetch", false, v -> buildAndFetch()), Ui.lp(a, Ui.WRAP, Ui.WRAP, 0, 0, 6, 0));
+        row.addView(small("🩺  Health check", false, v -> healthCheck()), Ui.lp(a, Ui.WRAP, Ui.WRAP, 0, 0, 0, 0));
+        HorizontalScrollView hs2 = new HorizontalScrollView(a);
+        hs2.setHorizontalScrollBarEnabled(false);
+        hs2.addView(row);
+        col.addView(hs2, Ui.lp(a, Ui.MATCH, Ui.WRAP, 0, 10, 0, 0));
+        col.addView(Ui.muted(a, "“Build APK + fetch” runs ./gradlew assembleDebug (install the SDK first with the android snippets), then downloads the debug APK. Needs a 4-core machine or larger."), Ui.lp(a, Ui.MATCH, Ui.WRAP, 0, 10, 0, 0));
+        scroll(col);
+    }
+
+    private void ensureBridge(final Runnable then) {
+        if (!bridgeUp) { host.sendText(ShellKit.bridgeStart(), true); bridgeUp = true; main.postDelayed(then, 1800); }
+        else then.run();
+    }
+
+    private void fetchFiles(final String path) {
+        final String p = path.trim();
+        if (!ShellKit.safePath(p)) { Ui.toast(a, "Enter a plain path (no ; | & $ quotes)"); return; }
+        lastPath = p;
+        ensureBridge(() -> {
+            afterDone = this::downloadListed;
+            host.sendText(ShellKit.exportFiles(p), true);
+            show(1);
+            startPolling();
+        });
+    }
+
+    private void buildAndFetch() {
+        ensureBridge(() -> {
+            afterDone = () -> fetchFiles("app/build/outputs/apk/debug/*.apk");
+            host.sendText(ShellKit.capture(ShellKit.ANDROID_BUILD), true);
+            lastRunLang = "Gradle";
+            show(1);
+            startPolling();
+        });
+    }
+
+    private void healthCheck() {
+        ensureBridge(() -> { afterDone = null; host.sendText(ShellKit.health(), true); show(1); startPolling(); });
+    }
+
+    private void downloadListed() {
+        final List<String> names = new ArrayList<>();
+        for (String l : lastOut.split("\n")) { String t = l.trim(); if (!t.isEmpty() && !t.startsWith("cp:") && !t.contains(": ")) names.add(t); }
+        if (names.isEmpty()) { Ui.toast(a, "No matching files were found"); return; }
+        if (names.size() == 1) { requestDownload(names.get(0)); return; }
+        final String[] arr = names.toArray(new String[0]);
+        Ui.pickList(a, "Which file?", arr, i -> requestDownload(arr[i]));
+    }
+
+    private void requestDownload(final String name) {
+        final GitHubApi api = GitPushApp.get().state.api();
+        final String cs = codespace;
+        Downloader.requestWrite(a, name, (os, cb) -> Bridge.download(api, cs, "dl/" + name, os, cb));
     }
 
     // ------------------------------------------------------------------------------------ PORTS

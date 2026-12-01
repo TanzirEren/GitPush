@@ -21,6 +21,8 @@ public abstract class Feature {
     public abstract String title();
     public String icon() { return "⚙"; }
     public String blurb() { return ""; }
+    /** Header subtitle override (null = default). */
+    public String subtitle() { return null; }
     /** Tab/filter chips above the list (null = none). Selected index is [filter]. */
     public String[] filters() { return null; }
     public int filter;

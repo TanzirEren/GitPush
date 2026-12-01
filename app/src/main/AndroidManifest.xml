@@ -4,6 +4,8 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
 
     <application
@@ -67,6 +69,9 @@
         <activity android:name=".SocialPreviewActivity" android:exported="false" />
         <activity android:name=".CodespacesActivity" android:exported="false" android:windowSoftInputMode="adjustResize" android:configChanges="orientation|screenSize|keyboardHidden|screenLayout|smallestScreenSize|uiMode" />
         <activity android:name=".CodespaceIdeActivity" android:exported="false" android:windowSoftInputMode="adjustResize" android:hardwareAccelerated="true" android:configChanges="orientation|screenSize|keyboardHidden|screenLayout|smallestScreenSize|uiMode" />
+        <activity android:name=".GithubLoginActivity" android:exported="false" />
+        <activity android:name=".TransfersActivity" android:exported="false" />
+        <receiver android:name=".TransferReceiver" android:exported="false" />
         <receiver android:name=".CsReminderReceiver" android:exported="false" />
         <activity android:name=".ToolsActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
     </application>

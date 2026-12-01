@@ -35,6 +35,7 @@ public class ControlActivity extends BaseActivity {
             Feature f = e.getValue();
             card(col, f.icon() + "  " + f.title(), f.blurb(), v -> FeatureActivity.open(this, e.getKey(), owner, repo));
         }
+        if (!account) card(col, "🚀  Vercel (deploy, link, CI)", "Link this repo, GitHub Actions workflow, env, token for Codespaces", v -> com.gitpush.app.ui.VercelTools.repoMenu(this, owner, repo));
         card(col, "☁  Codespaces", account ? "All your codespaces: VS Code, terminal, secrets" : "Codespaces of this repo: create, open VS Code, terminal", v -> CodespacesActivity.open(this, owner, repo));
         if (!account) {
             card(col, "🖼  Social preview", "Prepare and upload the repo's social card (1280×640)", v -> SocialPreviewActivity.open(this, owner, repo));

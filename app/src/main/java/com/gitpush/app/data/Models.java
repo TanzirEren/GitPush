@@ -170,7 +170,7 @@ public final class Models {
     public static class Asset {
         public long id, size;
         public int downloads;
-        public String name, url, contentType;
+        public String name, url, contentType, label = "", createdAt = "";
     }
 
     public static class Release {

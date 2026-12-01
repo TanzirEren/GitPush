@@ -102,4 +102,24 @@ public final class ShellKit {
         }
         return t.replace("`", "").trim();
     }
+
+    public static final String DL = DIR + "/dl";
+
+    /** Paths may use ~ and globs, but no shell operators. */
+    public static boolean safePath(String p) {
+        if (p == null || p.trim().isEmpty() || p.length() > 300) return false;
+        return !p.matches("(?s).*[;|&$`<>\\n\\r\\\\'\"].*");
+    }
+
+    /** Copies file(s) into the served folder and lists their names (output is captured, see capture()). */
+    public static String exportFiles(String path) {
+        return capture("mkdir -p " + DL + " && rm -f " + DL + "/* && cp -f " + path.trim() + " " + DL + "/ && ls -1 " + DL);
+    }
+
+    public static String health() {
+        return capture("echo \"== $(date)\"; echo \"user: $(whoami)  dir: $(pwd)\"; uname -sr; echo \"cores: $(nproc)\"; free -h | head -2; df -h . | tail -1; "
+                + "git status -sb 2>/dev/null | head -5; (java -version 2>&1 | head -1); (node -v 2>/dev/null); (python3 -V 2>&1); (echo \"android sdk: ${ANDROID_HOME:-not set}\"); (command -v vercel >/dev/null && echo \"vercel cli: yes\" || echo \"vercel cli: no\")");
+    }
+
+    public static final String ANDROID_BUILD = "export ANDROID_HOME=$HOME/android-sdk && ./gradlew assembleDebug --no-daemon";
 }

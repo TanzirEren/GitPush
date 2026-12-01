@@ -153,8 +153,8 @@ class HomeTab {
         r4.addView(action(R.drawable.i_user, "Account", v -> ControlActivity.open(a, "", "")), cell(4, 0));
         LinearLayout r5 = Ui.hbox(a);
         r5.addView(action(R.drawable.i_cloud, "Codespaces", v -> CodespacesActivity.open(a, "", "")), cell(0, 4));
-        r5.addView(action(R.drawable.i_terminal, "Run code", v -> CodespacesActivity.open(a, "", "")), cell(4, 4));
-        r5.addView(action(R.drawable.i_key, "CS secrets", v -> FeatureActivity.open(a, "cssecrets", "", "")), cell(4, 0));
+        r5.addView(action(R.drawable.i_rocket, "Vercel", v -> FeatureActivity.open(a, "vprojects", "", "")), cell(4, 4));
+        r5.addView(action(R.drawable.i_download, "Transfers", v -> a.startActivity(new android.content.Intent(a, TransfersActivity.class))), cell(4, 0));
         col.addView(r1, side(0, 8));
         col.addView(r2, side(0, 8));
         col.addView(r3, side(0, 8));

@@ -6,13 +6,22 @@
 
 **A premium black-and-white GitHub toolkit for your phone: push, edit code, run Actions, publish releases.**
 
-`com.gitpush.app` · v2.3.0 · Android 7.0+ · Java + XML
+`com.gitpush.app` · v2.4.0 · Android 7.0+ · Java + XML
 
 </div>
 
 ---
 
-## What's new in v2.3.0 — Codespaces
+## What's new in v2.4.0 — Background, Vercel, release assets
+
+- **Release assets fully editable**: in a release (Edit release or Manage assets) every asset can be downloaded, renamed, relabelled, **replaced with a new file** (uploaded under a temporary name first, so the old one is safe if the upload fails), copied as a link or deleted; select several and delete.
+- **Full background work (Transfers)**: downloads (assets, artifacts, logs, files from a codespace), asset uploads and Vercel deployment watchers run in a background engine with a notification per task (progress + Cancel), foreground service, wake lock, history that survives restarts, Retry, and an "allow background use" battery shortcut. Open it from Home → Transfers.
+- **Codespace sign-in fixed**: VS Code Web is authorised by a github.com web session. GitPush now checks the session before opening, shows a guided one-time sign-in (username pre-filled, closes by itself), keeps the session across restarts, detects expiry and a different account.
+- **Vercel control** (Home → Vercel): projects, create from a GitHub repo, build settings, Vercel Authentication, pause/resume, deployments (filters, logs, redeploy with/without cache, promote, instant rollback, cancel, delete, notify, AI "why did it fail"), environment variables (add/edit/reveal/delete, targets, branch, .env import/export), domains (add, verify, DNS check), deploy hooks, webhooks, Edge Config stores and items, team switcher.
+- **GitHub + Vercel + Codespaces together**: link a repo to Vercel, generate a GitHub Actions deploy workflow and set VERCEL_TOKEN / ORG_ID / PROJECT_ID secrets in one tap, copy Vercel env to Actions or Codespaces secrets, import `.env` from a repo, save VERCEL_TOKEN for Codespaces, save a deploy hook as a secret, GitHub Deployments viewer with inactivate/delete.
+- **More Codespaces**: starter templates, pin, duplicate, cleanup assistant (bulk delete stale codespaces), Files tab (fetch any file or the built APK to your phone), Build APK + fetch, health check, Android SDK / Vercel / git snippet groups.
+
+## What was new in v2.3.0 — Codespaces
 
 - **Codespaces hub** (Home → Codespaces, or a repo's ⋯ menu): list with status, repo, branch, machine, last used and a git-dirty indicator; filters and search; auto-refresh while a codespace is starting or stopping.
 - **Create**: guided (branch, machine type with specs and core-hour rate, dev container, region, idle timeout, retention, name), quick create with repo defaults, or from a pull request; permissions check first.

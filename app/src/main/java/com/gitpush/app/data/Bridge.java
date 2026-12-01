@@ -40,4 +40,24 @@ public final class Bridge {
             throw new ApiException(-1, "Bridge not reachable: " + (e.getMessage() == null ? "network error" : e.getMessage()));
         }
     }
+
+    /** Streams a file served by the bridge (relative path under /tmp/gp, e.g. "dl/app-debug.apk") into [out]. */
+    public static void download(GitHubApi api, String codespace, String relPath, java.io.OutputStream out, GitHubApi.ProgressCb cb) throws ApiException {
+        StringBuilder path = new StringBuilder();
+        for (String seg : relPath.split("/")) { if (seg.isEmpty()) continue; path.append('/').append(GitHubApi.enc2(seg).replace("+", "%20")); }
+        Request req = new Request.Builder().url(CsUtil.portUrl(codespace, ShellKit.BRIDGE_PORT) + path).header("X-Github-Token", api.token()).header("User-Agent", "GitPush-Android").get().build();
+        OkHttpClient c = C.newBuilder().readTimeout(120, TimeUnit.SECONDS).callTimeout(0, TimeUnit.SECONDS).build();
+        try (Response r = c.newCall(req).execute()) {
+            if (r.isRedirect() || r.code() == 401 || r.code() == 403) throw new ApiException(401, "The bridge port is not reachable. Open the codespace once and check the Ports tab.");
+            if (r.code() == 404) throw new ApiException(404, "File not found in the codespace.");
+            if (!r.isSuccessful() || r.body() == null) throw new ApiException(r.code(), "Bridge error " + r.code());
+            long total = r.body().contentLength();
+            try (java.io.InputStream in = r.body().byteStream()) {
+                byte[] buf = new byte[64 * 1024];
+                int n;
+                long done = 0;
+                while ((n = in.read(buf)) >= 0) { out.write(buf, 0, n); done += n; if (cb != null) cb.on(done, total); }
+            }
+        } catch (IOException e) { throw new ApiException(-1, "Download failed: " + (e.getMessage() == null ? "network error" : e.getMessage())); }
+    }
 }

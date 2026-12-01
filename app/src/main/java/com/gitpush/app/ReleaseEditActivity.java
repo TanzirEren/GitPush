@@ -13,10 +13,12 @@ import android.widget.TextView;
 
 import com.gitpush.app.data.AiClient;
 import com.gitpush.app.data.GitHubApi;
+import com.gitpush.app.data.Models.Asset;
 import com.gitpush.app.data.Models.Branch;
 import com.gitpush.app.data.Models.CommitInfo;
 import com.gitpush.app.data.Models.Release;
 import com.gitpush.app.ui.AiSettings;
+import com.gitpush.app.ui.AssetActions;
 import com.gitpush.app.ui.AssetUploader;
 import com.gitpush.app.ui.BaseActivity;
 import com.gitpush.app.ui.ProgressDlg;
@@ -106,7 +108,7 @@ public class ReleaseEditActivity extends BaseActivity {
         col.addView(c2, Ui.lp(this, Ui.MATCH, Ui.WRAP, 0, 0, 0, 12));
 
         LinearLayout c3 = Ui.card(this);
-        c3.addView(Ui.text(this, "Assets (APK, ZIP…)", 13, true, R.attr.gpPrimary));
+        c3.addView(Ui.text(this, rel == null ? "Assets (APK, ZIP…)" : "Assets – edit, replace, delete", 13, true, R.attr.gpPrimary));
         assetBox = Ui.vbox(this);
         c3.addView(assetBox, Ui.lp(this, Ui.MATCH, Ui.WRAP, 0, 6, 0, 0));
         c3.addView(Ui.outlineButton(this, "＋ Add files", v -> startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
@@ -136,14 +138,50 @@ public class ReleaseEditActivity extends BaseActivity {
         }
     }
 
+    private boolean selecting;
+    private final java.util.Set<Long> picked = new java.util.HashSet<>();
+
+    private void reloadAssets() {
+        if (rel == null) return;
+        async(() -> api.release(owner, repo, rel.id), r -> { rel.assets.clear(); rel.assets.addAll(r.assets); picked.clear(); renderAssets(); }, e -> Ui.toast(this, msg(e)));
+    }
+
     private void renderAssets() {
         assetBox.removeAllViews();
-        if (assets.isEmpty()) assetBox.addView(Ui.muted(this, "No files selected."));
+        if (rel != null) {
+            assetBox.addView(Ui.text(this, "On GitHub now (" + rel.assets.size() + ")", 12, true, R.attr.gpMuted), Ui.lp(this, Ui.MATCH, Ui.WRAP, 0, 2, 0, 4));
+            if (rel.assets.isEmpty()) assetBox.addView(Ui.muted(this, "This release has no assets yet."));
+            for (final Asset a : rel.assets) {
+                LinearLayout r = Ui.hbox(this);
+                r.setPadding(0, Ui.dp(this, 6), 0, Ui.dp(this, 6));
+                if (selecting) r.addView(Ui.text(this, picked.contains(a.id) ? "✔" : "☐", 16, true, R.attr.gpText), Ui.lp(this, Ui.WRAP, Ui.WRAP, 0, 0, 10, 0));
+                r.addView(Ui.body(this, AssetActions.describe(a)), Ui.weight(1f));
+                if (!selecting) r.addView(Ui.textButton(this, "Manage", R.attr.gpPrimary, v -> AssetActions.show(this, api, owner, repo, rel.id, a, this::reloadAssets)));
+                r.setOnClickListener(v -> {
+                    if (selecting) { if (!picked.remove(a.id)) picked.add(a.id); renderAssets(); }
+                    else AssetActions.show(this, api, owner, repo, rel.id, a, this::reloadAssets);
+                });
+                assetBox.addView(r);
+            }
+            if (!rel.assets.isEmpty()) {
+                LinearLayout bar = Ui.hbox(this);
+                bar.addView(Ui.chip(this, selecting ? "Cancel selection" : "☑ Select several", selecting, v -> { selecting = !selecting; picked.clear(); renderAssets(); }), Ui.lp(this, Ui.WRAP, Ui.WRAP, 0, 6, 8, 0));
+                if (selecting) bar.addView(Ui.chip(this, "🗑 Delete selected (" + picked.size() + ")", false, v -> {
+                    java.util.List<Asset> del = new ArrayList<>();
+                    for (Asset a : rel.assets) if (picked.contains(a.id)) del.add(a);
+                    selecting = false;
+                    AssetActions.deleteMany(this, api, owner, repo, del, this::reloadAssets);
+                }), Ui.lp(this, Ui.WRAP, Ui.WRAP, 0, 6, 0, 0));
+                assetBox.addView(bar);
+            }
+            assetBox.addView(Ui.text(this, "New files to upload", 12, true, R.attr.gpMuted), Ui.lp(this, Ui.MATCH, Ui.WRAP, 0, 12, 0, 4));
+        }
+        if (assets.isEmpty()) assetBox.addView(Ui.muted(this, "No new files selected."));
         for (int i = 0; i < assets.size(); i++) {
             final int idx = i;
             String name = com.gitpush.app.data.Stager.nameAndSize(this, assets.get(i))[0];
             LinearLayout r = Ui.hbox(this);
-            r.addView(Ui.body(this, "📦  " + name), Ui.weight(1f));
+            r.addView(Ui.body(this, "⬆  " + name), Ui.weight(1f));
             r.addView(Ui.textButton(this, "✕", R.attr.gpError, v -> { assets.remove(idx); renderAssets(); }));
             assetBox.addView(r);
         }
@@ -220,12 +258,15 @@ public class ReleaseEditActivity extends BaseActivity {
         }, r -> {
             dlg.close();
             Ui.toast(this, rel == null ? "Release created" : "Saved");
-            AssetUploader.upload(this, api, owner, repo, r.id, assets, this::finish);
+            if (assets.isEmpty()) finish();
+            else AssetUploader.upload(this, api, owner, repo, r.id, assets, null);
+            if (!assets.isEmpty()) finish();
         }, e -> { dlg.close(); Ui.toast(this, msg(e)); });
     }
 
     @Override protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
+        if (rel != null && AssetActions.onResult(this, api, owner, repo, rel.id, req, res, data, () -> app.main.postDelayed(this::reloadAssets, 4000))) return;
         if (req != REQ_ASSETS || res != RESULT_OK || data == null) return;
         if (data.getClipData() != null) for (int i = 0; i < data.getClipData().getItemCount(); i++) assets.add(data.getClipData().getItemAt(i).getUri());
         else if (data.getData() != null) assets.add(data.getData());

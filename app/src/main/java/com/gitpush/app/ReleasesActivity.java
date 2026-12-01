@@ -15,6 +15,7 @@ import android.widget.TextView;
 import com.gitpush.app.data.GitHubApi;
 import com.gitpush.app.data.Models.Asset;
 import com.gitpush.app.data.Models.Release;
+import com.gitpush.app.ui.AssetActions;
 import com.gitpush.app.ui.AssetUploader;
 import com.gitpush.app.ui.BaseActivity;
 import com.gitpush.app.ui.Downloader;
@@ -113,6 +114,7 @@ public class ReleasesActivity extends BaseActivity {
         items.add("🔁  Reorder releases…");
         if (!r.draft && !r.prerelease) items.add("⭐  Make latest");
         items.add("⬆  Upload assets");
+        items.add("🛠  Manage assets (rename / replace / delete)");
         if (r.draft) items.add("🚀  Publish draft");
         items.add("📋  Copy tag");
         items.add("🌐  Open on GitHub");
@@ -124,6 +126,7 @@ public class ReleasesActivity extends BaseActivity {
             else if (l.contains("Edit")) ReleaseEditActivity.open(this, owner, repo, r);
             else if (l.contains("Reorder")) ReleaseOrderActivity.open(this, owner, repo);
             else if (l.contains("Make latest")) async(() -> { api.makeLatest(owner, repo, r.id); return "ok"; }, x -> { Ui.toast(this, "Marked as latest"); load(); }, e -> Ui.toast(this, msg(e)));
+            else if (l.contains("Manage assets")) assets(r);
             else if (l.contains("Upload")) { uploadTarget = r; startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true), REQ_ASSETS); }
             else if (l.contains("Publish")) async(() -> api.updateRelease(owner, repo, r.id, new JSONObject().put("draft", false)), x -> { Ui.toast(this, "Published"); load(); }, e -> Ui.toast(this, msg(e)));
             else if (l.contains("Copy")) { Ui.copy(this, "tag", r.tag); Ui.toast(this, "Tag copied"); }
@@ -148,21 +151,16 @@ public class ReleasesActivity extends BaseActivity {
         if (r.assets.isEmpty()) { Ui.toast(this, "No assets in this release"); return; }
         String[] labels = new String[r.assets.size()];
         for (int i = 0; i < labels.length; i++) { Asset a = r.assets.get(i); labels[i] = "📦  " + a.name + "  (" + PathUtils.formatSize(a.size) + " • ⬇" + a.downloads + ")"; }
-        Ui.pickList(this, "Assets", labels, i -> {
-            final Asset a = r.assets.get(i);
-            Ui.pickList(this, a.name, new String[]{"⬇  Download to device", "🌐  Open in browser", "🔗  Copy download link", "🗑  Delete asset"}, k -> {
-                if (k == 0) Downloader.request(this, api, "/repos/" + owner + "/" + repo + "/releases/assets/" + a.id, a.name, "application/octet-stream");
-                else if (k == 1) Ui.openUrl(this, a.url);
-                else if (k == 2) { Ui.copy(this, "url", a.url); Ui.toast(this, "Link copied"); }
-                else Ui.confirmDanger(this, "Delete " + a.name + "?", "This asset is removed from the release.", "Delete",
-                        () -> async(() -> { api.deleteAsset(owner, repo, a.id); return "ok"; }, x -> { Ui.toast(this, "Asset deleted"); load(); }, e -> Ui.toast(this, msg(e))));
-            });
-        });
+        Ui.pickList(this, "Assets – tap to manage", labels, i -> AssetActions.show(this, api, owner, repo, r.id, r.assets.get(i), this::load));
+        assetRelease = r;
     }
+
+    private Release assetRelease;
 
     @Override protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
         if (Downloader.onResult(this, req, res, data)) return;
+        if (assetRelease != null && AssetActions.onResult(this, api, owner, repo, assetRelease.id, req, res, data, () -> app.main.postDelayed(this::load, 4000))) return;
         if (req != REQ_ASSETS || res != RESULT_OK || data == null || uploadTarget == null) return;
         List<Uri> uris = new ArrayList<>();
         if (data.getClipData() != null) for (int i = 0; i < data.getClipData().getItemCount(); i++) uris.add(data.getClipData().getItemAt(i).getUri());

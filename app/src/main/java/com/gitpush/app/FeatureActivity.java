@@ -47,7 +47,7 @@ public class FeatureActivity extends BaseActivity {
         f = Features.create(getIntent().getStringExtra("kind"));
         if (f == null) { finish(); return; }
         f.attach(this);
-        buildScreen(f.title(), repo.isEmpty() ? "Your account" : owner + "/" + repo, true);
+        buildScreen(f.title(), f.subtitle() != null ? f.subtitle() : repo.isEmpty() ? "Your account" : owner + "/" + repo, true);
         View custom = f.view();
         if (custom != null) {
             body.addView(custom);

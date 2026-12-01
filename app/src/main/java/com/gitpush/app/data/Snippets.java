@@ -26,6 +26,18 @@ public final class Snippets {
             {"gradle", "Build debug", "./gradlew assembleDebug"}, {"gradle", "Unit tests", "./gradlew test"}, {"gradle", "Clean", "./gradlew clean"},
             {"system", "Disk usage", "df -h . && du -sh * | sort -h | tail"}, {"system", "Running ports", "ss -tlnp"}, {"system", "Processes", "ps aux --sort=-%mem | head"},
             {"system", "Who am I", "echo $CODESPACE_NAME && whoami && pwd"},
+            {"android", "Install Android SDK", "mkdir -p ~/android-sdk/cmdline-tools && cd ~/android-sdk/cmdline-tools && curl -Lo t.zip https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip && unzip -q t.zip && mv cmdline-tools latest && cd - && export ANDROID_HOME=$HOME/android-sdk && yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses >/dev/null && $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager \"platforms;android-34\" \"build-tools;34.0.0\" \"platform-tools\" && echo \"sdk.dir=$ANDROID_HOME\" > local.properties"},
+            {"android", "Build debug APK", "export ANDROID_HOME=$HOME/android-sdk && ./gradlew assembleDebug --no-daemon"},
+            {"android", "Build release APK", "export ANDROID_HOME=$HOME/android-sdk && ./gradlew assembleRelease --no-daemon"},
+            {"android", "Upload APK to a GitHub release", "gh release create \"test-$(date +%Y%m%d%H%M)\" app/build/outputs/apk/debug/*.apk --title \"Test build\" --prerelease"},
+            {"vercel", "Install Vercel CLI", "npm install --global vercel@latest"},
+            {"vercel", "Pull project settings", "vercel pull --yes --token $VERCEL_TOKEN"},
+            {"vercel", "Pull env to .env.local", "vercel env pull .env.local --token $VERCEL_TOKEN"},
+            {"vercel", "Dev server", "vercel dev --token $VERCEL_TOKEN"},
+            {"vercel", "Deploy preview", "vercel deploy --token $VERCEL_TOKEN"},
+            {"vercel", "Deploy production", "vercel deploy --prod --token $VERCEL_TOKEN"},
+            {"git", "Stash + pull + pop", "git stash && git pull --rebase && git stash pop"},
+            {"git", "New branch", "git checkout -b feature/new"},
     };
 
     private static SharedPreferences p(Store s) { return s.prefs; }
@@ -44,8 +56,21 @@ public final class Snippets {
                 out.add(new Item(o.optString("g", "custom"), o.optString("t"), o.optString("c"), o.optBoolean("f")));
             }
         } catch (Exception ignored) { }
+        // v2.4: add the new built-in groups (android, vercel…) once to lists saved by older versions
+        if (p(s).getInt("cs_snip_ver", 1) < 2) {
+            for (String[] d : DEFAULTS) {
+                boolean have = false;
+                for (Item i : out) if (i.cmd.equals(d[2])) { have = true; break; }
+                if (!have) out.add(new Item(d[0], d[1], d[2], false));
+            }
+            save(s, out);
+            p(s).edit().putInt("cs_snip_ver", 2).apply();
+        }
         return out;
     }
+
+    public static java.util.Set<String> pins(Store s) { return new java.util.HashSet<>(p(s).getStringSet("cs_pins", new java.util.HashSet<String>())); }
+    public static void pins(Store s, java.util.Set<String> v) { p(s).edit().putStringSet("cs_pins", v).apply(); }
 
     public static void save(Store s, List<Item> items) {
         JSONArray a = new JSONArray();

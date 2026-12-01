@@ -38,6 +38,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import com.gitpush.app.ui.MultiPick;
 
 /** Codespaces hub: list, create (guided / quick / from PR), start, stop, rename, machine, export, publish, bulk, ports, secrets, org. */
 public class CodespacesActivity extends BaseActivity {
@@ -155,6 +156,9 @@ public class CodespacesActivity extends BaseActivity {
             for (int i = 0; i < arr.length(); i++) { JSONObject j = arr.optJSONObject(i); if (j != null) all.add(j); }
             Collections.sort(all, new Comparator<JSONObject>() {
                 @Override public int compare(JSONObject x, JSONObject y) {
+                    Set<String> pn = Snippets.pins(st.store);
+                    int pa = pn.contains(x.optString("name")) ? 0 : 1, pb = pn.contains(y.optString("name")) ? 0 : 1;
+                    if (pa != pb) return pa - pb;
                     int r = CsUtil.stateRank(x.optString("state")) - CsUtil.stateRank(y.optString("state"));
                     return r != 0 ? r : y.optString("last_used_at").compareTo(x.optString("last_used_at"));
                 }
@@ -242,7 +246,7 @@ public class CodespacesActivity extends BaseActivity {
             Ui.setTextWithIcon(cb, picked.contains(name) ? "✔" : "☐", 18);
             h.addView(cb, Ui.lp(this, Ui.WRAP, Ui.WRAP, 0, 0, 8, 0));
         }
-        TextView t = Ui.title(this, displayName(j));
+        TextView t = Ui.title(this, (Snippets.pins(st.store).contains(name) ? "📌 " : "") + displayName(j));
         t.setTextSize(14);
         t.setMaxLines(2);
         h.addView(t, Ui.weight(1f));
@@ -295,7 +299,8 @@ public class CodespacesActivity extends BaseActivity {
     // ------------------------------------------------------------------------------------ per-codespace menu
     private void moreFor(final JSONObject j) {
         final String name = j.optString("name");
-        final String[] items = {"✏  Rename", "⚙  Change machine type", "📡  Ports & preview", "📤  Export to a branch", "☁  Publish to a new repo", "🌐  Open in browser", "📋  Copy VS Code URL", "ℹ  Details", "🗑  Delete"};
+        final boolean pinned = Snippets.pins(st.store).contains(name);
+        final String[] items = {"✏  Rename", "⚙  Change machine type", "📡  Ports & preview", "📤  Export to a branch", "☁  Publish to a new repo", "🌐  Open in browser", "📋  Copy VS Code URL", "ℹ  Details", pinned ? "📌  Unpin" : "📌  Pin to top", "⧉  Duplicate (same repo, branch, machine)", "🗑  Delete"};
         Ui.pickList(this, displayName(j), items, i -> {
             if (i == 0) Ui.prompt(this, "Display name", "Name", displayName(j), s -> {
                 String n = CsUtil.cleanDisplayName(s);
@@ -309,7 +314,26 @@ public class CodespacesActivity extends BaseActivity {
             else if (i == 5) Ui.openUrl(this, CsUtil.webUrl(name));
             else if (i == 6) { Ui.copy(this, "url", CsUtil.webUrl(name)); Ui.toast(this, "Copied"); }
             else if (i == 7) details(j);
+            else if (i == 8) { Set<String> pn = Snippets.pins(st.store); if (!pn.remove(name)) pn.add(name); Snippets.pins(st.store, pn); load(); }
+            else if (i == 9) duplicate(j);
             else Ui.confirmDanger(this, "Delete codespace?", "Anything not pushed to GitHub is lost.\n\n" + displayName(j), "Delete", () -> act("Deleting…", () -> { cs.delete(name); return ""; }));
+        });
+    }
+
+    private void duplicate(final JSONObject j) {
+        final String[] rf = CsUtil.splitRepo(o(j, "repository").optString("full_name"));
+        if (rf == null) { Ui.toast(this, "Unknown repository"); return; }
+        final String ref = o(j, "git_status").optString("ref"), machine = o(j, "machine").optString("name"), dev = j.optString("devcontainer_path");
+        Ui.prompt(this, "Name of the copy", "Display name", CsUtil.cleanDisplayName("Copy of " + displayName(j)), nm -> {
+            Ui.toast(this, "Creating copy…");
+            async(() -> {
+                JSONObject b = new JSONObject();
+                if (!ref.isEmpty()) b.put("ref", ref);
+                if (!machine.isEmpty()) b.put("machine", machine);
+                if (!dev.isEmpty() && !"null".equals(dev)) b.put("devcontainer_path", dev);
+                b.put("display_name", CsUtil.cleanDisplayName(nm));
+                return cs.create(rf[0], rf[1], b);
+            }, r -> { Ui.toast(this, "Copy is being created"); load(); }, e -> Ui.toast(this, msg(e)));
         });
     }
 
@@ -405,11 +429,31 @@ public class CodespacesActivity extends BaseActivity {
 
     // ------------------------------------------------------------------------------------ create
     private void createMenu() {
-        final String[] items = {"🚀  Guided (branch, machine, dev container…)", "⚡  Quick create (repo defaults)", "🔀  From a pull request"};
+        final String[] items = {"🚀  Guided (branch, machine, dev container…)", "⚡  Quick create (repo defaults)", "🔀  From a pull request", "📦  From a starter template"};
         Ui.pickList(this, "New codespace", items, i -> {
+            if (i == 3) { template(); return; }
             if (!fRepo.isEmpty()) { Repo r = st.findRepo(fOwner, fRepo); if (r != null) { chooseRef(r, i); return; } }
             RepoPicker.pick(this, "Create a codespace for…", r -> chooseRef(r, i));
         });
+    }
+
+    private static final String[] TEMPLATES = {"codespaces-blank", "codespaces-react", "codespaces-jupyter", "codespaces-flask", "codespaces-express", "codespaces-django", "codespaces-rails"};
+
+    /** GitHub's official starter repositories; only the ones that actually exist are offered. */
+    private void template() {
+        Ui.toast(this, "Checking templates…");
+        async(() -> {
+            List<String> ok = new ArrayList<>();
+            for (String t : TEMPLATES) { try { st.api().getObj("/repos/github/" + t); ok.add(t); } catch (Exception ignored) { } }
+            return ok;
+        }, ok -> {
+            if (ok.isEmpty()) { Ui.toast(this, "No starter templates reachable right now"); return; }
+            final String[] names = ok.toArray(new String[0]);
+            Ui.pickList(this, "Starter template", names, i -> {
+                Ui.toast(this, "Creating codespace…");
+                async(() -> cs.create("github", names[i], new JSONObject()), j -> { Ui.toast(this, "Codespace is being created"); load(); }, e -> Ui.toast(this, msg(e)));
+            });
+        }, e -> Ui.toast(this, msg(e)));
     }
 
     private void chooseRef(final Repo r, final int mode) {
@@ -540,7 +584,7 @@ public class CodespacesActivity extends BaseActivity {
 
     // ------------------------------------------------------------------------------------ more menu
     private void moreMenu() {
-        final String[] items = {"☑  Select several (bulk stop / delete)", "⏹  Stop all running", "🔑  Codespaces secrets", "⏱  Usage & cost safety", "✨  AI dev container for a repo", "🏢  Organization codespaces", "🔔  Reminder settings"};
+        final String[] items = {"☑  Select several (bulk stop / delete)", "⏹  Stop all running", "🔑  Codespaces secrets", "⏱  Usage & cost safety", "✨  AI dev container for a repo", "🏢  Organization codespaces", "🔔  Reminder settings", "🧹  Cleanup assistant", "⇅  Transfers (background work)", "▲  Vercel"};
         Ui.pickList(this, "Codespaces", items, i -> {
             if (i == 0) { selecting = true; picked.clear(); render(); Ui.toast(this, "Tap codespaces to select them"); }
             else if (i == 1) stopAll();
@@ -548,8 +592,51 @@ public class CodespacesActivity extends BaseActivity {
             else if (i == 3) costSafety();
             else if (i == 4) aiDevcontainer();
             else if (i == 5) FeatureActivity.open(this, "csorg", "", "");
-            else if (ide != null && !ide.name().isEmpty()) ide.remindPicker(); else remindOnly();
+            else if (i == 6) { if (ide != null && !ide.name().isEmpty()) ide.remindPicker(); else remindOnly(); }
+            else if (i == 7) cleanup();
+            else if (i == 8) startActivity(new Intent(this, TransfersActivity.class));
+            else FeatureActivity.open(this, "vprojects", "", "");
         });
+    }
+
+    /** Finds stopped codespaces that are old or clean and lets you delete several at once. Codespaces with unsaved work stay unticked. */
+    private void cleanup() {
+        final String[] choices = {"Unused for 7+ days", "Unused for 14+ days", "Unused for 30+ days", "All stopped codespaces"};
+        final long[] days = {7, 14, 30, 0};
+        Ui.pickList(this, "Cleanup candidates", choices, i -> {
+            final List<JSONObject> cand = new ArrayList<>();
+            long now = System.currentTimeMillis();
+            for (JSONObject j : all) {
+                if (CsUtil.running(j.optString("state"))) continue;
+                long used = parseIso(j.optString("last_used_at"));
+                if (days[i] > 0 && (used <= 0 || now - used < days[i] * 86400000L)) continue;
+                cand.add(j);
+            }
+            if (cand.isEmpty()) { Ui.toast(this, "Nothing to clean up"); return; }
+            final String[] labels = new String[cand.size()];
+            final boolean[] on = new boolean[cand.size()];
+            for (int k = 0; k < labels.length; k++) {
+                JSONObject j = cand.get(k), g = o(j, "git_status");
+                boolean dirty = g.optBoolean("has_uncommitted_changes") || g.optBoolean("has_unpushed_changes");
+                labels[k] = displayName(j) + "  ·  used " + Ui.agoIso(j.optString("last_used_at")) + (dirty ? "  ·  ⚠ unsaved work" : "");
+                on[k] = !dirty;
+            }
+            MultiPick.show(this, "Delete these?", "Codespaces with unsaved work are not ticked. Deleted codespaces can't be restored.", labels, on, "Delete selected", sel -> {
+                final List<String> names = new ArrayList<>();
+                for (int k = 0; k < sel.length; k++) if (sel[k]) names.add(cand.get(k).optString("name"));
+                if (names.isEmpty()) return;
+                Ui.confirmDanger(this, "Delete " + names.size() + " codespace(s)?", "This cannot be undone.", "Delete", () -> async(() -> {
+                    int ok = 0;
+                    for (String n : names) { try { cs.delete(n); ok++; } catch (Exception ignored) { } }
+                    return ok;
+                }, n -> { Ui.toast(this, n + " deleted"); load(); }, e -> Ui.toast(this, msg(e))));
+            });
+        });
+    }
+
+    private static long parseIso(String s) {
+        try { java.text.SimpleDateFormat f = new java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", java.util.Locale.US); f.setTimeZone(java.util.TimeZone.getTimeZone("UTC")); return f.parse(s.length() >= 19 ? s.substring(0, 19) : s).getTime(); }
+        catch (Exception e) { return 0; }
     }
 
     private void remindOnly() {
@@ -638,6 +725,7 @@ public class CodespacesActivity extends BaseActivity {
 
     @Override protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
-        if (req == CsIdeView.REQ_FILE && ide != null) ide.onFileResult(res, data);
+        if (com.gitpush.app.ui.Downloader.onResult(this, req, res, data)) return;
+        if (ide != null) ide.onResult(req, res, data);
     }
 }

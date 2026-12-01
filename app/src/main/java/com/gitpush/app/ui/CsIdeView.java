@@ -39,7 +39,7 @@ public class CsIdeView extends LinearLayout implements TermPad.Host {
     public interface Callbacks { void onTitle(String title, String sub); void onReady(String codespace); }
 
     private static final String DESKTOP_UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
-    public static final int REQ_FILE = 7311;
+    public static final int REQ_FILE = 7311, REQ_LOGIN = 7312;
 
     private final Activity a;
     private final Callbacks cb;
@@ -48,6 +48,7 @@ public class CsIdeView extends LinearLayout implements TermPad.Host {
     private final WebView web, preview;
     private final LinearLayout previewBox, overlay, keyBox;
     private final TextView overlayTitle, overlaySub, previewUrl;
+    private final android.widget.Button overlayBtn;
     private final ProgressBar overlayBar, pageBar;
     private final HorizontalScrollView keyScroll;
     private final TermPad pad;
@@ -106,6 +107,9 @@ public class CsIdeView extends LinearLayout implements TermPad.Host {
         overlaySub = Ui.muted(a, "");
         overlaySub.setGravity(Gravity.CENTER);
         overlay.addView(overlaySub, Ui.lp(a, Ui.MATCH, Ui.WRAP, 0, 6, 0, 0));
+        overlayBtn = Ui.button(a, "Sign in", null);
+        overlayBtn.setVisibility(GONE);
+        overlay.addView(overlayBtn, Ui.lp(a, Ui.WRAP, Ui.WRAP, 0, 16, 0, 0));
         overlay.setVisibility(GONE);
         stage.addView(overlay, new FrameLayout.LayoutParams(Ui.MATCH, Ui.MATCH));
 
@@ -161,7 +165,13 @@ public class CsIdeView extends LinearLayout implements TermPad.Host {
             }
             @Override public void onPageStarted(WebView v, String url, Bitmap f) { if (main) { pageBar.setVisibility(VISIBLE); pageBar.setProgress(5); } }
             @Override public void onPageFinished(WebView v, String url) {
-                if (main) { pageBar.setVisibility(GONE); applyViewport(); cb.onReady(name); }
+                if (main) {
+                    pageBar.setVisibility(GONE);
+                    com.gitpush.app.GhSession.flush();
+                    if (url != null && (url.startsWith("https://github.com/login") || url.startsWith("https://github.com/session"))) { needLogin("Your GitHub web session expired."); return; }
+                    applyViewport();
+                    cb.onReady(name);
+                }
             }
             @Override public void onReceivedError(WebView v, WebResourceRequest r, android.webkit.WebResourceError e) {
                 if (main && r.isForMainFrame()) failOverlay("Couldn't load VS Code (" + e.getDescription() + "). Check your connection and tap reload.");
@@ -240,6 +250,7 @@ public class CsIdeView extends LinearLayout implements TermPad.Host {
 
     private void showOverlay(String title, String sub) {
         overlay.setVisibility(VISIBLE);
+        overlayBtn.setVisibility(GONE);
         overlayBar.setVisibility(VISIBLE);
         overlayTitle.setText(title);
         overlaySub.setText(sub);
@@ -253,8 +264,39 @@ public class CsIdeView extends LinearLayout implements TermPad.Host {
     }
 
     private void load() {
+        String login = store.activeLogin();
+        if (!com.gitpush.app.GhSession.matches(login)) {
+            boolean other = com.gitpush.app.GhSession.isLoggedIn();
+            needLogin(other ? "The browser session is signed in as " + com.gitpush.app.GhSession.user() + ", but GitPush uses " + login + "." : null);
+            return;
+        }
         overlay.setVisibility(GONE);
+        overlayBtn.setVisibility(GONE);
         web.loadUrl(CsUtil.webUrl(name));
+    }
+
+    /** VS Code Web is authorised by a github.com browser session: show a one-tap guided sign-in instead of GitHub's tiny login page. */
+    private void needLogin(final String why) {
+        overlay.setVisibility(VISIBLE);
+        overlayBar.setVisibility(GONE);
+        overlayTitle.setText("Sign in to GitHub (one time)");
+        overlaySub.setText((why == null ? "" : why + "\n\n") + "VS Code in the browser needs a normal GitHub web sign-in. Sign in once – GitPush keeps the session for next time.");
+        overlayBtn.setText(why != null && why.contains("signed in as") ? "Switch account" : "Sign in");
+        overlayBtn.setVisibility(VISIBLE);
+        overlayBtn.setOnClickListener(v -> {
+            if (why != null && why.contains("signed in as")) com.gitpush.app.GhSession.clear(this::launchLogin); else launchLogin();
+        });
+    }
+
+    private void launchLogin() {
+        a.startActivityForResult(new Intent(a, com.gitpush.app.GithubLoginActivity.class).putExtra("login", store.activeLogin()), REQ_LOGIN);
+    }
+
+    /** Forward from the host's onActivityResult. */
+    public boolean onResult(int req, int res, Intent data) {
+        if (req == REQ_FILE) { onFileResult(res, data); return true; }
+        if (req == REQ_LOGIN) { if (res == Activity.RESULT_OK) { overlayBtn.setVisibility(GONE); showOverlay("Opening your codespace", "Signed in."); load(); } return true; }
+        return false;
     }
 
     public void reload() { if (name.isEmpty()) return; if (web.getUrl() == null) open(stub()); else web.reload(); }
@@ -267,9 +309,9 @@ public class CsIdeView extends LinearLayout implements TermPad.Host {
         return false;   // VS Code Web is a single-page app; leave the screen instead of navigating history
     }
 
-    public void destroy() { poll++; pad.stop(); try { web.destroy(); preview.destroy(); } catch (Exception ignored) { } }
+    public void destroy() { poll++; pad.stop(); com.gitpush.app.GhSession.flush(); try { web.destroy(); preview.destroy(); } catch (Exception ignored) { } }
 
-    public void resume() { try { web.resumeTimers(); web.onResume(); } catch (Exception ignored) { } }
+    public void resume() { try { com.gitpush.app.GhSession.flush(); web.resumeTimers(); web.onResume(); } catch (Exception ignored) { } }
 
     // ------------------------------------------------------------------------------------ viewport / panels
     public void applyViewport() { eval(CsJs.viewport(Snippets.layoutWidth(store))); }
@@ -429,7 +471,7 @@ public class CsIdeView extends LinearLayout implements TermPad.Host {
         if (name.isEmpty()) return;
         final boolean sol = Snippets.stopOnLeave(store);
         String[] items = {"🖥  VS Code layout width", keysOn ? "⌨  Hide key bar" : "⌨  Show key bar", "💻  Terminal pad: " + (padFull ? "smaller" : "taller"),
-                (sol ? "✔" : "☐") + "  Stop when I leave the editor", "⏱  Still-running reminder", "🌐  Open in browser", "📋  Copy VS Code URL", "⏹  Stop this codespace"};
+                (sol ? "✔" : "☐") + "  Stop when I leave the editor", "⏱  Still-running reminder", "🌐  Open in browser", "📋  Copy VS Code URL", "▲  Vercel for this repo", "⇅  Transfers", "🔑  Re-sign in to GitHub web", "⏹  Stop this codespace"};
         Ui.pickList(a, "Editor options", items, i -> {
             if (i == 0) layoutPicker();
             else if (i == 1) toggleKeys();
@@ -438,6 +480,9 @@ public class CsIdeView extends LinearLayout implements TermPad.Host {
             else if (i == 4) remindPicker();
             else if (i == 5) Ui.openUrl(a, CsUtil.webUrl(name));
             else if (i == 6) { Ui.copy(a, "url", CsUtil.webUrl(name)); Ui.toast(a, "Copied"); }
+            else if (i == 7) { String[] rf = CsUtil.splitRepo(repo); if (rf == null) Ui.toast(a, "Repository unknown"); else VercelTools.repoMenu(a, rf[0], rf[1]); }
+            else if (i == 8) a.startActivity(new Intent(a, com.gitpush.app.TransfersActivity.class));
+            else if (i == 9) com.gitpush.app.GhSession.clear(() -> { Ui.toast(a, "Signed out of the web session"); load(); });
             else Ui.confirm(a, "Stop codespace?", "Unsaved terminal processes end. Files and git changes stay.", "Stop", () -> {
                 final CodespacesApi api = new CodespacesApi(GitPushApp.get().state.api());
                 final String n = name;

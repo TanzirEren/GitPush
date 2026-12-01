@@ -92,6 +92,7 @@ public class CodespaceIdeActivity extends BaseActivity {
 
     @Override protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
-        if (req == CsIdeView.REQ_FILE && ide != null) ide.onFileResult(res, data);
+        if (com.gitpush.app.ui.Downloader.onResult(this, req, res, data)) return;
+        if (ide != null) ide.onResult(req, res, data);
     }
 }

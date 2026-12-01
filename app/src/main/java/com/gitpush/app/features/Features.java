@@ -7,8 +7,8 @@ import java.util.Map;
 public final class Features {
     private Features() {}
 
-    public static final String[] REPO = {"issues", "pulls", "branches", "access", "hooks", "keys", "labels", "insights", "settings", "pages", "cleaner", "envs", "alerts", "cssecrets"};
-    public static final String[] ACCOUNT = {"gists", "notifs", "starred", "bulk", "search", "cssecrets", "csorg", "profile"};
+    public static final String[] REPO = {"issues", "pulls", "branches", "access", "hooks", "keys", "labels", "insights", "settings", "pages", "cleaner", "envs", "alerts", "cssecrets", "ghdeploys"};
+    public static final String[] ACCOUNT = {"gists", "notifs", "starred", "bulk", "search", "cssecrets", "csorg", "vprojects", "profile"};
 
     public static Feature create(String kind) {
         if (kind == null) return null;
@@ -28,6 +28,15 @@ public final class Features {
             case "alerts": return new AlertsFeature();
             case "cssecrets": return new CsSecretsFeature();
             case "csorg": return new CsOrgFeature();
+            case "vprojects": return new VercelFeatures.Projects();
+            case "vdeploys": return new VercelFeatures.Deploys();
+            case "venv": return new VercelFeatures.Envs();
+            case "vdomains": return new VercelFeatures.Domains();
+            case "vhooks": return new VercelFeatures.Hooks();
+            case "vwebhooks": return new VercelFeatures.Webhooks();
+            case "vedge": return new VercelFeatures.Edge();
+            case "vedgeitems": return new VercelFeatures.EdgeItems();
+            case "ghdeploys": return new VercelFeatures.GhDeploys();
             case "gists": return new GistsFeature();
             case "notifs": return new NotifsFeature();
             case "starred": return new StarredFeature();
