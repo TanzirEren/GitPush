@@ -88,14 +88,106 @@ public class Store {
     public String clientId() { return prefs.getString("client_id", ""); }
     public void clientId(String v) { prefs.edit().putString("client_id", v).apply(); }
 
-    // ---- Vercel (token stored encrypted) ----
-    private String memVercel = "";
-    public String vercelToken() { return secure != null ? secure.getString("vercel_token", "") : memVercel; }
-    public void vercelToken(String v) { if (secure != null) secure.edit().putString("vercel_token", v == null ? "" : v).apply(); else memVercel = v == null ? "" : v; }
-    /** Selected Vercel team id ("" = personal account). */
-    public String vercelTeam() { return prefs.getString("vercel_team", ""); }
-    public String vercelTeamName() { return prefs.getString("vercel_team_name", "Personal"); }
-    public void vercelTeam(String id, String name) { prefs.edit().putString("vercel_team", id == null ? "" : id).putString("vercel_team_name", name == null ? "Personal" : name).apply(); }
+    // ---- Vercel accounts (tokens stored encrypted; the old single token is migrated on first read) ----
+    private String memVercel = "", memVAccounts = "";
+
+    public static final class VAccount {
+        public String name = "", token = "", team = "", teamName = "Personal";
+    }
+
+    private String vRaw() { return secure != null ? secure.getString("vercel_accounts", "") : memVAccounts; }
+
+    public List<VAccount> vercelAccounts() {
+        List<VAccount> out = new ArrayList<>();
+        try {
+            JSONArray arr = new JSONArray(vRaw().isEmpty() ? "[]" : vRaw());
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject o = arr.optJSONObject(i);
+                if (o == null) continue;
+                VAccount a = new VAccount();
+                a.name = o.optString("name"); a.token = o.optString("token"); a.team = o.optString("team"); a.teamName = o.optString("teamName", "Personal");
+                if (!a.token.isEmpty()) out.add(a);
+            }
+        } catch (Exception ignored) { }
+        if (out.isEmpty()) {   // migrate the v2.4 single token
+            String legacy = secure != null ? secure.getString("vercel_token", "") : memVercel;
+            if (!legacy.isEmpty()) {
+                VAccount a = new VAccount();
+                a.name = "Account 1"; a.token = legacy; a.team = prefs.getString("vercel_team", ""); a.teamName = prefs.getString("vercel_team_name", "Personal");
+                out.add(a);
+                vercelSave(out, 0);
+                if (secure != null) secure.edit().remove("vercel_token").apply(); else memVercel = "";
+            }
+        }
+        return out;
+    }
+
+    public void vercelSave(List<VAccount> list, int active) {
+        JSONArray arr = new JSONArray();
+        try { for (VAccount a : list) arr.put(new JSONObject().put("name", a.name).put("token", a.token).put("team", a.team).put("teamName", a.teamName)); } catch (Exception ignored) { }
+        if (secure != null) secure.edit().putString("vercel_accounts", arr.toString()).apply(); else memVAccounts = arr.toString();
+        prefs.edit().putInt("vercel_active", Math.max(0, Math.min(active, Math.max(0, list.size() - 1)))).apply();
+    }
+
+    public int vercelActiveIndex() { return prefs.getInt("vercel_active", 0); }
+
+    public VAccount vercelActive() {
+        List<VAccount> l = vercelAccounts();
+        if (l.isEmpty()) return null;
+        int i = vercelActiveIndex();
+        return l.get(i >= 0 && i < l.size() ? i : 0);
+    }
+
+    public void vercelAdd(String name, String token) {
+        List<VAccount> l = vercelAccounts();
+        VAccount a = new VAccount();
+        a.name = name == null || name.trim().isEmpty() ? "Account " + (l.size() + 1) : name.trim(); a.token = token;
+        l.add(a);
+        vercelSave(l, l.size() - 1);
+    }
+
+    public void vercelRemove(int i) {
+        List<VAccount> l = vercelAccounts();
+        if (i < 0 || i >= l.size()) return;
+        int act = vercelActiveIndex();
+        l.remove(i);
+        vercelSave(l, i < act ? act - 1 : act);
+    }
+
+    public void vercelSwitch(int i) { prefs.edit().putInt("vercel_active", i).apply(); }
+
+    public void vercelRename(int i, String name) {
+        List<VAccount> l = vercelAccounts();
+        if (i >= 0 && i < l.size() && name != null && !name.trim().isEmpty()) { l.get(i).name = name.trim(); vercelSave(l, vercelActiveIndex()); }
+    }
+
+    /** Token of the active account ("" = not connected). */
+    public String vercelToken() { VAccount a = vercelActive(); return a == null ? "" : a.token; }
+
+    /** Sets the token of the active account; "" removes the active account. */
+    public void vercelToken(String v) {
+        if (v == null || v.isEmpty()) { vercelRemove(vercelActiveIndex()); return; }
+        List<VAccount> l = vercelAccounts();
+        if (l.isEmpty()) { vercelAdd("Account 1", v); return; }
+        l.get(Math.min(vercelActiveIndex(), l.size() - 1)).token = v;
+        vercelSave(l, vercelActiveIndex());
+    }
+
+    /** Selected Vercel team id of the active account ("" = personal). */
+    public String vercelTeam() { VAccount a = vercelActive(); return a == null ? "" : a.team; }
+    public String vercelTeamName() { VAccount a = vercelActive(); return a == null ? "Personal" : a.teamName; }
+    public void vercelTeam(String id, String name) {
+        List<VAccount> l = vercelAccounts();
+        if (l.isEmpty()) return;
+        VAccount a = l.get(Math.min(vercelActiveIndex(), l.size() - 1));
+        a.team = id == null ? "" : id; a.teamName = name == null ? "Personal" : name;
+        vercelSave(l, vercelActiveIndex());
+    }
+
+    // ---- Telegram bots managed from the Vercel module (tokens encrypted) ----
+    private String memTg = "";
+    public String tgBots() { return secure != null ? secure.getString("tg_bots", "[]") : (memTg.isEmpty() ? "[]" : memTg); }
+    public void tgBots(String json) { if (secure != null) secure.edit().putString("tg_bots", json).apply(); else memTg = json; }
 
     // ---- AI assistant (key is stored encrypted) ----
     public String aiProvider() { return prefs.getString("ai_provider", "anthropic"); }

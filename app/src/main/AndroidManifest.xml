@@ -71,6 +71,7 @@
         <activity android:name=".CodespaceIdeActivity" android:exported="false" android:windowSoftInputMode="adjustResize" android:hardwareAccelerated="true" android:configChanges="orientation|screenSize|keyboardHidden|screenLayout|smallestScreenSize|uiMode" />
         <activity android:name=".GithubLoginActivity" android:exported="false" />
         <activity android:name=".TransfersActivity" android:exported="false" />
+        <activity android:name=".VercelDeployActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <receiver android:name=".TransferReceiver" android:exported="false" />
         <receiver android:name=".CsReminderReceiver" android:exported="false" />
         <activity android:name=".ToolsActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />

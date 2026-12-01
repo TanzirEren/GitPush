@@ -30,14 +30,17 @@ public final class VercelTools {
     private static GitHubApi gh() { return GitPushApp.get().state.api(); }
 
     // ------------------------------------------------------------------ connect / team / account
-    public static void connect(final Activity a, final Runnable done) {
-        Form.show(a, "Connect Vercel", "🚀", "Connect", Form.list(Form.secret("t", "Vercel access token")), m -> {
-            final String t = m.get("t").trim();
+    /** Connect = add a Vercel account (several can be stored; the active one is used everywhere). */
+    public static void connect(final Activity a, final Runnable done) { addAccount(a, done); }
+
+    public static void addAccount(final Activity a, final Runnable done) {
+        Form.show(a, "Add Vercel account", "🚀", "Connect", Form.list(Form.text("n", "Name (e.g. Personal, Client A)", "").plain(), Form.secret("t", "Vercel access token")), m -> {
+            final String t = m.get("t").trim(), name = m.get("n").trim();
             if (t.isEmpty()) return;
             Ui.async(() -> new VercelApi(t, "").user(), u -> {
-                store().vercelToken(t);
-                store().vercelTeam("", "Personal");
-                Ui.toast(a, "Connected as " + u.optString("username", u.optString("email")));
+                String who = u.optString("username", u.optString("email"));
+                store().vercelAdd(name.isEmpty() ? who : name, t);
+                Ui.toast(a, "Connected as " + who);
                 chooseTeam(a, done);
             }, e -> Ui.toast(a, e.getMessage() + "\n\nCreate a token at vercel.com/account/tokens (full account access, or scoped to the team you use)."));
         });
@@ -60,7 +63,7 @@ public final class VercelTools {
     }
 
     public static void disconnect(Activity a, Runnable done) {
-        Ui.confirm(a, "Disconnect Vercel?", "The token is removed from this device.", "Disconnect", () -> { store().vercelToken(""); store().vercelTeam("", "Personal"); if (done != null) done.run(); });
+        Ui.confirm(a, "Disconnect this account?", "The active account's token is removed from this device (other accounts stay).", "Disconnect", () -> { store().vercelToken(""); if (done != null) done.run(); });
     }
 
     // ------------------------------------------------------------------ repo menu (Control center)

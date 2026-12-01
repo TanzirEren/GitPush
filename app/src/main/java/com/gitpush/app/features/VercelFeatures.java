@@ -8,6 +8,7 @@ import com.gitpush.app.ui.AiSettings;
 import com.gitpush.app.ui.Form;
 import com.gitpush.app.ui.RepoPicker;
 import com.gitpush.app.ui.Ui;
+import com.gitpush.app.ui.VercelPro;
 import com.gitpush.app.ui.VercelTools;
 import com.gitpush.app.util.VercelKit;
 
@@ -42,11 +43,12 @@ public final class VercelFeatures {
         @Override public String blurb() { return "Projects, deployments, env vars, domains and more"; }
         @Override public boolean canAdd() { return true; }
         @Override public boolean hasMenu() { return true; }
-        @Override public String empty() { return "No Vercel projects in this scope. Tap ＋ to link a GitHub repo."; }
+        @Override public String empty() { return "No Vercel projects match. Tap ＋ to link a GitHub repo, or ⋯ → Deploy from phone."; }
+        @Override public String[] filters() { return new String[]{"All", "Failed", "Paused", "No Git"}; }
 
         @Override public List<Row> load() throws Exception {
             if (!v().connected()) throw new Exception("Vercel is not connected yet.\nTap ⋯ → Connect Vercel and paste an access token (vercel.com/account/tokens).");
-            JSONArray arr = v().projects();
+            JSONArray arr = v().projectsAll();
             List<Row> out = new ArrayList<>();
             for (int i = 0; i < arr.length(); i++) {
                 JSONObject p = arr.optJSONObject(i);
@@ -55,10 +57,13 @@ public final class VercelFeatures {
                 JSONObject last = ld != null && ld.length() > 0 ? ld.optJSONObject(0) : null;
                 String state = last == null ? "" : s(last, "readyState");
                 JSONObject link = o(p, "link");
+                if (filter == 1 && !"ERROR".equals(state)) continue;
+                if (filter == 2 && !p.optBoolean("paused")) continue;
+                if (filter == 3 && !link.optString("repo").isEmpty()) continue;
                 JSONArray alias = last == null ? null : last.optJSONArray("alias");
                 String site = alias != null && alias.length() > 0 ? alias.optString(0) : "";
                 out.add(new Row(s(p, "name"), (s(p, "framework").isEmpty() ? "no framework" : s(p, "framework")) + (link.optString("repo").isEmpty() ? "" : "  ·  " + link.optString("org") + "/" + link.optString("repo"))
-                        + (site.isEmpty() ? "" : "\n" + site) + (p.optBoolean("paused") ? "\nPAUSED" : ""), state.isEmpty() ? "" : VercelKit.stateLabel(state), p));
+                        + (site.isEmpty() ? "" : "\n" + site) + (last == null ? "" : "  ·  " + Ui.ago(last.optLong("createdAt", last.optLong("created")))) + (p.optBoolean("paused") ? "\nPAUSED" : ""), state.isEmpty() ? "" : VercelKit.stateLabel(state), p));
             }
             return out;
         }
@@ -66,13 +71,18 @@ public final class VercelFeatures {
         @Override public void onAdd() { if (!v().connected()) { VercelTools.connect(a, a::reload); return; } RepoPicker.pick(a, "Link which repository?", r -> VercelTools.createProject(a, r, a::reload)); }
 
         @Override public void menu() {
-            Ui.pickList(a, "Vercel", new String[]{"🔑  Connect / change token", "👥  Switch team or scope", "👤  Account", "🪝  Webhooks", "⚡  Edge Config", "🔗  Save VERCEL_TOKEN for Codespaces", "⛔  Disconnect"}, i -> {
-                if (i == 0) VercelTools.connect(a, a::reload);
-                else if (i == 1) VercelTools.chooseTeam(a, a::reload);
-                else if (i == 2) VercelTools.account(a);
-                else if (i == 3) FeatureActivity.open(a, "vwebhooks", "", "");
-                else if (i == 4) FeatureActivity.open(a, "vedge", "", "");
-                else if (i == 5) VercelTools.tokenToCodespaces(a);
+            Ui.pickList(a, "Vercel", new String[]{"👤  Accounts (multiple tokens)", "⬆  Deploy from phone (ZIP / folder)", "🤖  Telegram bots", "🔔  Activity & notifications", "💻  API inspector", "🩺  API diagnostics", "👥  Switch team or scope", "🪝  Webhooks", "⚡  Edge Config", "🔗  Save VERCEL_TOKEN for Codespaces", "🌐  Open Vercel dashboard", "⛔  Disconnect active account"}, i -> {
+                if (i == 0) FeatureActivity.open(a, "vaccounts", "", "");
+                else if (i == 1) com.gitpush.app.VercelDeployActivity.open(a, "");
+                else if (i == 2) FeatureActivity.open(a, "vtg", "", "");
+                else if (i == 3) FeatureActivity.open(a, "vevents", "", "");
+                else if (i == 4) FeatureActivity.open(a, "vapi", "", "");
+                else if (i == 5) VercelPro.diagnostics(a);
+                else if (i == 6) VercelTools.chooseTeam(a, a::reload);
+                else if (i == 7) FeatureActivity.open(a, "vwebhooks", "", "");
+                else if (i == 8) FeatureActivity.open(a, "vedge", "", "");
+                else if (i == 9) VercelTools.tokenToCodespaces(a);
+                else if (i == 10) VercelPro.dashboard(a, "", "");
                 else VercelTools.disconnect(a, a::reload);
             });
         }
@@ -80,17 +90,24 @@ public final class VercelFeatures {
         @Override public void onRow(final Row r) {
             final JSONObject p = r.j;
             final String id = s(p, "id"), name = s(p, "name");
-            String[] items = {"📜  Deployments", "🚀  Deploy a branch…", "🔐  Environment variables", "🌐  Domains", "🪝  Deploy hooks", "⚙  Build settings", "🛡  Vercel Authentication (protect previews)", p.optBoolean("paused") ? "▶  Resume project" : "⏸  Pause project", "⚙  GitHub Actions workflow…", "🗑  Delete project"};
+            final String[] items = {"📊  Overview & health", "📜  Deployments", "🚀  Deploy a branch…", "⬆  Deploy files from phone…", "🔐  Environment variables", "🌐  Domains", "🔀  Routing, redirects & crons", "🛡  Firewall & attack mode", "🔔  Activity", "🔗  Git & runtime settings", "🪝  Deploy hooks", "⚙  Build settings", "🛡  Vercel Authentication (protect previews)", p.optBoolean("paused") ? "▶  Resume project" : "⏸  Pause project", "⚙  GitHub Actions workflow…", "🗑  Delete project"};
             Ui.pickList(a, name, items, i -> {
-                if (i == 0) FeatureActivity.open(a, "vdeploys", name, id);
-                else if (i == 1) deploy(p);
-                else if (i == 2) FeatureActivity.open(a, "venv", name, id);
-                else if (i == 3) FeatureActivity.open(a, "vdomains", name, id);
-                else if (i == 4) FeatureActivity.open(a, "vhooks", name, id);
-                else if (i == 5) settings(p);
-                else if (i == 6) protection(p);
-                else if (i == 7) a.act(() -> { v().pause(id, !p.optBoolean("paused")); return ""; }, p.optBoolean("paused") ? "Resumed" : "Paused");
-                else if (i == 8) { JSONObject l = o(p, "link"); com.gitpush.app.data.Models.Repo gr = a.st().findRepo(l.optString("org"), l.optString("repo")); if (gr == null) RepoPicker.pick(a, "Repository", x -> VercelTools.workflow(a, x)); else VercelTools.workflow(a, gr); }
+                String l = items[i];
+                if (l.contains("Overview")) VercelPro.overview(a, p);
+                else if (l.contains("Deployments")) FeatureActivity.open(a, "vdeploys", name, id);
+                else if (l.contains("Deploy a branch")) deploy(p);
+                else if (l.contains("Deploy files")) com.gitpush.app.VercelDeployActivity.open(a, name);
+                else if (l.contains("Environment")) FeatureActivity.open(a, "venv", name, id);
+                else if (l.contains("Domains")) FeatureActivity.open(a, "vdomains", name, id);
+                else if (l.contains("Routing")) FeatureActivity.open(a, "vroute", name, id);
+                else if (l.contains("Firewall")) FeatureActivity.open(a, "vfirewall", name, id);
+                else if (l.contains("Activity")) FeatureActivity.open(a, "vevents", name, id);
+                else if (l.contains("Git & runtime")) VercelPro.gitConfig(a, p, a::reload);
+                else if (l.contains("Deploy hooks")) FeatureActivity.open(a, "vhooks", name, id);
+                else if (l.contains("Build settings")) settings(p);
+                else if (l.contains("Authentication")) protection(p);
+                else if (l.contains("Resume") || l.contains("Pause")) a.act(() -> { v().pause(id, !p.optBoolean("paused")); return ""; }, p.optBoolean("paused") ? "Resumed" : "Paused");
+                else if (l.contains("Actions workflow")) { JSONObject lk = o(p, "link"); com.gitpush.app.data.Models.Repo gr = a.st().findRepo(lk.optString("org"), lk.optString("repo")); if (gr == null) RepoPicker.pick(a, "Repository", x -> VercelTools.workflow(a, x)); else VercelTools.workflow(a, gr); }
                 else Ui.confirmDanger(a, "Delete " + name + "?", "The project and ALL its deployments are removed from Vercel. The GitHub repo is untouched.", "Delete", () -> a.act(() -> { v().deleteProject(id); return ""; }, "Deleted"));
             });
         }
@@ -153,7 +170,7 @@ public final class VercelFeatures {
             final String id = s(d, "uid").isEmpty() ? s(d, "id") : s(d, "uid"), url = VercelKit.https(s(d, "url")), state = s(d, "state").isEmpty() ? s(d, "readyState") : s(d, "state");
             final boolean prod = "production".equals(s(d, "target"));
             List<String> items = new ArrayList<>();
-            items.add("📜  Build logs"); items.add("🌐  Open site"); items.add("📋  Copy URL"); items.add("🔄  Redeploy"); items.add("🧹  Redeploy without cache");
+            items.add("📜  Build logs"); items.add("💻  Runtime logs"); items.add("ℹ  Details & inspector"); items.add("⇅  Compare with another deployment"); items.add("🌐  Open site"); items.add("📋  Copy URL"); items.add("🔄  Redeploy"); items.add("🧹  Redeploy without cache");
             if (!prod && "READY".equals(state)) items.add("⬆  Promote to production");
             if ("READY".equals(state)) items.add("⏪  Instant rollback to this");
             if (VercelKit.inProgress(state)) { items.add("⛔  Cancel build"); items.add("🔔  Notify me when done"); }
@@ -162,7 +179,10 @@ public final class VercelFeatures {
             final String[] arr = items.toArray(new String[0]);
             Ui.pickList(a, r.title, arr, i -> {
                 String l = arr[i];
-                if (l.contains("Build logs")) logs(id, r.title);
+                if (l.contains("Build logs")) VercelPro.buildLogs(a, id, r.title);
+                else if (l.contains("Runtime logs")) VercelPro.runtimeLogs(a, pid(), id, r.title);
+                else if (l.contains("Details")) VercelPro.details(a, id);
+                else if (l.contains("Compare")) VercelPro.compare(a, pid(), id, r.title);
                 else if (l.contains("Open site")) Ui.openUrl(a, url);
                 else if (l.contains("Copy URL")) { Ui.copy(a, "url", url); Ui.toast(a, "Copied"); }
                 else if (l.contains("without cache")) a.act(() -> { v().redeploy(id, pname(), prod ? "production" : "preview", true); return ""; }, "Redeploying without cache");
@@ -208,6 +228,10 @@ public final class VercelFeatures {
 
         @Override public void onAdd() { form(null); }
 
+        private void envAct(Ui.Task<?> task, String done) {
+            a.async2(task, x -> { Ui.toast(a, done); a.reload(); VercelPro.envChanged(a, pid(), pname()); }, e -> Ui.toast(a, a.err(e)));
+        }
+
         private void form(final JSONObject cur) {
             final boolean edit = cur != null;
             JSONArray t = edit ? cur.optJSONArray("target") : null;
@@ -220,7 +244,7 @@ public final class VercelFeatures {
                 final String key = m.get("k").trim();
                 if (!VercelKit.validEnvKey(key)) { Ui.toast(a, "Name must be letters, digits and _"); return; }
                 if (!edit && m.get("v").isEmpty()) { Ui.toast(a, "Enter a value"); return; }
-                a.act(() -> {
+                envAct(() -> {
                     JSONArray tg = new JSONArray();
                     if ("true".equals(m.get("p"))) tg.put("production");
                     if ("true".equals(m.get("pr"))) tg.put("preview");
@@ -236,11 +260,36 @@ public final class VercelFeatures {
         }
 
         @Override public void menu() {
-            Ui.pickList(a, "Variables", new String[]{"📥  Import .env (paste)", "📥  Import .env from a GitHub repo", "📤  Export / copy .env", "🔑  Copy to GitHub Actions secrets", "☁  Copy to Codespaces secrets"}, i -> {
+            Ui.pickList(a, "Variables", new String[]{"📥  Import .env (paste)", "📥  Import .env from a GitHub repo", "📤  Export / copy .env", "🔑  Copy to GitHub Actions secrets", "☁  Copy to Codespaces secrets", "⇅  Compare Production / Preview / Development", "🔎  Safety check (leaks, naming)", "🗑  Delete several…", "🔄  Redeploy production now"}, i -> {
                 if (i == 0) VercelTools.importEnvText(a, pid(), a::reload);
                 else if (i == 1) RepoPicker.pick(a, "Read .env from…", r -> VercelTools.importEnvFromRepo(a, r, pid(), pname()));
                 else if (i == 2) VercelTools.exportEnv(a, pid(), pname());
-                else VercelTools.envToGithub(a, pid(), i == 4);
+                else if (i == 3 || i == 4) VercelTools.envToGithub(a, pid(), i == 4);
+                else if (i == 5) a.run(() -> v().envs(pid()), arr -> {
+                    java.util.Map<String, java.util.Set<String>> m = new java.util.LinkedHashMap<>();
+                    for (int k = 0; k < arr.length(); k++) { JSONObject x = arr.optJSONObject(k); if (x == null) continue; java.util.Set<String> t = m.get(s(x, "key")); if (t == null) { t = new java.util.TreeSet<>(); m.put(s(x, "key"), t); } JSONArray tg = x.optJSONArray("target"); for (int q = 0; tg != null && q < tg.length(); q++) t.add(tg.optString(q)); }
+                    List<String> gaps = VercelKit.envGaps(m);
+                    StringBuilder sb = new StringBuilder();
+                    sb.append(m.size()).append(" variable name(s).\n\n");
+                    if (gaps.isEmpty()) sb.append("No gaps: every variable is set for the same environments.");
+                    else { sb.append("Set in some environments but not others:\n\n"); for (String g : gaps) sb.append("• ").append(g).append('\n'); sb.append("\nThat is often intentional (e.g. a test key only in Preview) – double-check the ones your app needs everywhere."); }
+                    showText("Environment comparison", sb.toString());
+                });
+                else if (i == 6) a.run(() -> v().envs(pid()), arr -> {
+                    List<String> keys = new ArrayList<>();
+                    for (int k = 0; k < arr.length(); k++) keys.add(s(arr.optJSONObject(k), "key"));
+                    List<VercelKit.Check> cs = VercelKit.preflight(java.util.Collections.singletonList("package.json"), 1, 0, 0, keys, "", "", "");
+                    StringBuilder sb = new StringBuilder();
+                    for (VercelKit.Check c : cs) if (c.level != VercelKit.OK || c.text.contains("variable")) sb.append(c.icon()).append(' ').append(c.text).append("\n\n");
+                    for (int k = 0; k < arr.length(); k++) { JSONObject x = arr.optJSONObject(k); if ("plain".equals(s(x, "type")) && VercelKit.looksSecret(s(x, "key"))) sb.append("⚠ ").append(s(x, "key")).append(" looks secret but is stored as plain text – edit it and choose type \"sensitive\" or \"encrypted\".\n\n"); }
+                    showText("Safety check", sb.length() == 0 ? "No problems found." : sb.toString());
+                });
+                else if (i == 7) a.run(() -> v().envs(pid()), arr -> {
+                    final String[] labels = new String[arr.length()], ids = new String[arr.length()];
+                    for (int k = 0; k < labels.length; k++) { JSONObject x = arr.optJSONObject(k); labels[k] = s(x, "key") + "  (" + VercelKit.targetLabel(x.optJSONArray("target")) + ")"; ids[k] = s(x, "id"); }
+                    com.gitpush.app.ui.MultiPick.show(a, "Delete variables", "Selected variables are removed from Vercel.", labels, new boolean[labels.length], "Delete", sel -> Ui.confirmDanger(a, "Delete selected?", "This cannot be undone.", "Delete", () -> envAct(() -> { int n = 0; for (int k = 0; k < sel.length; k++) if (sel[k]) { v().deleteEnv(pid(), ids[k]); n++; } return n; }, "Deleted")));
+                });
+                else VercelPro.redeployLatest(a, pid(), pname(), "production");
             });
         }
 
@@ -250,7 +299,7 @@ public final class VercelFeatures {
                 if (i == 0) a.run(() -> v().envValue(pid(), s(e, "id")), j -> showText(r.title, "sensitive".equals(s(e, "type")) ? "Sensitive variables can't be read back." : s(j, "value").isEmpty() ? "(empty or not readable)" : s(j, "value")));
                 else if (i == 1) form(e);
                 else if (i == 2) { Ui.copy(a, "name", s(e, "key")); Ui.toast(a, "Copied"); }
-                else Ui.confirmDanger(a, "Delete " + r.title + "?", "Removed from all selected environments.", "Delete", () -> a.act(() -> { v().deleteEnv(pid(), s(e, "id")); return ""; }, "Deleted"));
+                else Ui.confirmDanger(a, "Delete " + r.title + "?", "Removed from all selected environments. Live deployments keep the old value until you redeploy.", "Delete", () -> envAct(() -> { v().deleteEnv(pid(), s(e, "id")); return ""; }, "Deleted"));
             });
         }
     }
@@ -282,10 +331,12 @@ public final class VercelFeatures {
 
         @Override public void onRow(final Row r) {
             final String n = r.title;
-            Ui.pickList(a, n, new String[]{"✔  Verify now", "🔎  DNS check", "🌐  Open", "🗑  Remove"}, i -> {
+            Ui.pickList(a, n, new String[]{"✔  Verify now", "🔎  DNS check", "🩺  Full diagnostics", "🌐  DNS records (Vercel DNS)…", "🌐  Open", "🗑  Remove"}, i -> {
                 if (i == 0) a.run(() -> v().verifyDomain(pid(), n), j -> { Ui.toast(a, j.optBoolean("verified") ? "Verified" : "Not verified yet – check your DNS"); a.reload(); });
                 else if (i == 1) a.run(() -> v().domainConfig(n), j -> showText("DNS for " + n, (j.optBoolean("misconfigured") ? "❌ DNS is not pointing at Vercel yet.\n\n" : "✅ DNS looks correct.\n\n") + "Config: " + s(j, "configuredBy") + "\nRecommended A: " + join(j.optJSONArray("recommendedIPv4"), "value") + "\nRecommended CNAME: " + s(j, "recommendedCNAME")));
-                else if (i == 2) Ui.openUrl(a, "https://" + n);
+                else if (i == 2) VercelPro.domainDiagnostics(a, pid(), n);
+                else if (i == 3) Ui.prompt(a, "Domain whose DNS is on Vercel", "example.com", VercelKit.apex(n), d -> FeatureActivity.open(a, "vdns", d.trim(), d.trim()));
+                else if (i == 4) Ui.openUrl(a, "https://" + n);
                 else Ui.confirmDanger(a, "Remove " + n + "?", "It stops serving this project.", "Remove", () -> a.act(() -> { v().removeDomain(pid(), n); return ""; }, "Removed"));
             });
         }

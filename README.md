@@ -6,13 +6,30 @@
 
 **A premium black-and-white GitHub toolkit for your phone: push, edit code, run Actions, publish releases.**
 
-`com.gitpush.app` · v2.4.0 · Android 7.0+ · Java + XML
+`com.gitpush.app` · v2.5.0 · Android 7.0+ · Java + XML
 
 </div>
 
 ---
 
-## What's new in v2.4.0 — Background, Vercel, release assets
+## What's new in v2.5.0 — Vercel Pro
+
+- **Deploy from phone (no Git)**: Vercel → ⋯ → *Deploy from phone*. Pick a ZIP or folder, GitPush strips the top folder, skips node_modules/.git/.env, hashes (SHA-1) and uploads files to Vercel's file API (4 in parallel), then creates the deployment and waits for the build. Runs in the background with a notification and Cancel.
+- **Preflight**: file/size checks, framework hints, vercel.json detection, `.env` files imported as variables instead of uploaded, secret-looking names with browser-exposed prefixes (NEXT_PUBLIC_, VITE_…) blocked, per-environment variables (Production / Preview / Development) saved before deploy.
+- **Multiple Vercel accounts**: add several tokens (named), switch the active one, per-account team scope, test or remove. Old single token is migrated automatically.
+- **Project overview & health**: score, framework, Node, region, Git link, env/domain counts, crons and recent deployments. Project list now follows pagination and has Failed / Paused / No Git filters.
+- **Logs**: build log and **runtime logs** with Errors/Warnings filter, search, copy, **redacted share**, rule-based **failure diagnosis** and optional AI explanation.
+- **Deployment inspector & compare**: commit, branch, build time, regions, aliases; side-by-side diff of two deployments.
+- **Environment tools**: redeploy reminder after every change (env edits never affect live deployments), compare Production/Preview/Development, safety check, delete several, redeploy production.
+- **Domains**: full diagnostics (verification challenge, DNS config, what the phone resolves, nameservers) and a **DNS records manager** for domains on Vercel DNS.
+- **Routing & crons**: redirects, rewrites, headers and cron jobs, edited as `vercel.json` and committed to the linked repo (Vercel's API cannot edit them).
+- **Git & runtime settings**: connect/disconnect repo, fork protection, LFS, system env vars, function region, Node.js version.
+- **Firewall**: attack challenge mode toggle and read-only view of active rules.
+- **Activity & notifications**: account/project events with filters, "notify me when the next deployment finishes".
+- **Telegram bots**: add bots, webhook status with troubleshooting, set/delete webhook, test message, default commands, and a **deployment wizard** (project, sensitive env vars, zero-dependency Node.js webhook template with secret-token check, deploy, register webhook, reachability check). Webhook architecture only – Vercel Functions cannot poll.
+- **API inspector & diagnostics**: send any request to api.vercel.com (history, curl copy, redacted response) and run permission checks with latency and rate-limit info. 429 responses are retried with back-off everywhere.
+
+## What was new in v2.4.0 — Background, Vercel, release assets
 
 - **Release assets fully editable**: in a release (Edit release or Manage assets) every asset can be downloaded, renamed, relabelled, **replaced with a new file** (uploaded under a temporary name first, so the old one is safe if the upload fails), copied as a link or deleted; select several and delete.
 - **Full background work (Transfers)**: downloads (assets, artifacts, logs, files from a codespace), asset uploads and Vercel deployment watchers run in a background engine with a notification per task (progress + Cancel), foreground service, wake lock, history that survives restarts, Retry, and an "allow background use" battery shortcut. Open it from Home → Transfers.

@@ -37,6 +37,13 @@ public final class Features {
             case "vedge": return new VercelFeatures.Edge();
             case "vedgeitems": return new VercelFeatures.EdgeItems();
             case "ghdeploys": return new VercelFeatures.GhDeploys();
+            case "vaccounts": return new VercelPlus.Accounts();
+            case "vdns": return new VercelPlus.Dns();
+            case "vroute": return new VercelPlus.Routing();
+            case "vfirewall": return new VercelPlus.Firewall();
+            case "vevents": return new VercelPlus.Events();
+            case "vapi": return new VercelPlus.Inspector();
+            case "vtg": return new VercelPlus.Telegram();
             case "gists": return new GistsFeature();
             case "notifs": return new NotifsFeature();
             case "starred": return new StarredFeature();
