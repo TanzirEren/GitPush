@@ -32,6 +32,11 @@ public final class Icons {
         m(0x2B50, R.drawable.i_star); m(0x1F5C2, R.drawable.i_folder); m(0x1F9E9, R.drawable.i_box); m(0x1F9FE, R.drawable.i_file_text);
         m(0x1F522, R.drawable.i_hash); m(0x1F441, R.drawable.i_eye); m(0x1F9F9, R.drawable.i_wand); m(0x23E9, R.drawable.i_chevron_right); m(0x1F4CC, R.drawable.i_pin);
         m(0x1F6AB, R.drawable.i_ban);
+        // v2.6.0
+        m(0x21AA, R.drawable.i_move); m(0x21C4, R.drawable.i_move); m(0x23ED, R.drawable.i_chevron_right); m(0x23F0, R.drawable.i_clock); m(0x267B, R.drawable.i_undo);
+        m(0x1F331, R.drawable.i_branch); m(0x1F39A, R.drawable.i_settings); m(0x1F3A9, R.drawable.i_user); m(0x1F415, R.drawable.i_eye); m(0x1F419, R.drawable.i_git_fork);
+        m(0x1F41E, R.drawable.i_alert); m(0x1F493, R.drawable.i_zap); m(0x1F4C8, R.drawable.i_chart); m(0x1F4E3, R.drawable.i_bell); m(0x1F516, R.drawable.i_tag);
+        m(0x1F524, R.drawable.i_hash); m(0x1F527, R.drawable.i_toolbox); m(0x1F6AA, R.drawable.i_export); m(0x1F6E0, R.drawable.i_toolbox); m(0x1F9EC, R.drawable.i_copy);
         m(0x23F9, R.drawable.i_stop); m(0x1F3E2, R.drawable.i_briefcase); m(0x1F5A5, R.drawable.i_terminal); m(0x2328, R.drawable.i_terminal); m(0x1F500, R.drawable.i_branch); m(0x1F916, R.drawable.i_sparkles); m(0x1F4F1, R.drawable.i_cpu);
         m(0x1F465, R.drawable.i_user); m(0x1F504, R.drawable.i_refresh); m(0x1F50E, R.drawable.i_search); m(0x1F528, R.drawable.i_toolbox); m(0x1FA7A, R.drawable.i_cpu); m(0x1FA9D, R.drawable.i_link);
         m(0x21C5, R.drawable.i_move); m(0x25B2, R.drawable.i_rocket); m(0x23EA, R.drawable.i_undo); m(0x2705, R.drawable.i_check_circle); m(0x274C, R.drawable.i_x_circle); m(0x29C9, R.drawable.i_copy); m(0x1F9F9, R.drawable.i_trash); m(0x1F9E9, R.drawable.i_box);

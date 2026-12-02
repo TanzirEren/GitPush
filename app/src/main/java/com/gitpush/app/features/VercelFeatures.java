@@ -90,10 +90,11 @@ public final class VercelFeatures {
         @Override public void onRow(final Row r) {
             final JSONObject p = r.j;
             final String id = s(p, "id"), name = s(p, "name");
-            final String[] items = {"📊  Overview & health", "📜  Deployments", "🚀  Deploy a branch…", "⬆  Deploy files from phone…", "🔐  Environment variables", "🌐  Domains", "🔀  Routing, redirects & crons", "🛡  Firewall & attack mode", "🔔  Activity", "🔗  Git & runtime settings", "🪝  Deploy hooks", "⚙  Build settings", "🛡  Vercel Authentication (protect previews)", p.optBoolean("paused") ? "▶  Resume project" : "⏸  Pause project", "⚙  GitHub Actions workflow…", "🗑  Delete project"};
+            final String[] items = {"🧭  Control center (35 tools)", "📊  Overview & health", "📜  Deployments", "🚀  Deploy a branch…", "⬆  Deploy files from phone…", "🔐  Environment variables", "🌐  Domains", "🔀  Routing, redirects & crons", "🛡  Firewall & attack mode", "🔔  Activity", "🔗  Git & runtime settings", "🪝  Deploy hooks", "⚙  Build settings", "🛡  Vercel Authentication (protect previews)", p.optBoolean("paused") ? "▶  Resume project" : "⏸  Pause project", "⚙  GitHub Actions workflow…", "🗑  Delete project"};
             Ui.pickList(a, name, items, i -> {
                 String l = items[i];
-                if (l.contains("Overview")) VercelPro.overview(a, p);
+                if (l.contains("Control center")) FeatureActivity.open(a, "vproject", name, id);
+                else if (l.contains("Overview")) VercelPro.overview(a, p);
                 else if (l.contains("Deployments")) FeatureActivity.open(a, "vdeploys", name, id);
                 else if (l.contains("Deploy a branch")) deploy(p);
                 else if (l.contains("Deploy files")) com.gitpush.app.VercelDeployActivity.open(a, name);

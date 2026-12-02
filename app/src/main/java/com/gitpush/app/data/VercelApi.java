@@ -337,4 +337,80 @@ public final class VercelApi {
         Request req = new Request.Builder().url(url).header("User-Agent", "GitPush-Android").get().build();
         try (Response r = GitHubApi.CLIENT.newCall(req).execute()) { return r.code(); } catch (Exception ex) { return -1; }
     }
+
+    // ============================================================ v2.6.0 additions
+    /** One page of deployments (newest first). [until] = created-timestamp cursor from the previous page, 0 for the first. */
+    public JSONArray deploymentsPage(String projectId, int limit, long until) throws ApiException {
+        JSONArray a = obj("GET", "/v6/deployments?projectId=" + e(projectId) + "&limit=" + limit + (until > 0 ? "&until=" + until : ""), null).optJSONArray("deployments");
+        return a == null ? new JSONArray() : a;
+    }
+
+    /** Deployments of a project filtered by state (BUILDING, QUEUED, INITIALIZING, ERROR, READY, CANCELED). */
+    public JSONArray deploymentsByState(String projectId, String states, int limit) throws ApiException {
+        JSONArray a = obj("GET", "/v6/deployments?projectId=" + e(projectId) + "&limit=" + limit + "&state=" + e(states), null).optJSONArray("deployments");
+        return a == null ? new JSONArray() : a;
+    }
+
+    /** Assigns a custom alias (a domain already on this project/team) to a deployment. */
+    public JSONObject assignAlias(String deploymentId, String alias) throws ApiException {
+        try { return obj("POST", "/v2/deployments/" + e(deploymentId) + "/aliases", new JSONObject().put("alias", alias)); }
+        catch (JSONException ex) { throw new ApiException(-3, ex.getMessage()); }
+    }
+    public void removeAlias(String aliasId) throws ApiException { call("DELETE", "/v2/aliases/" + e(aliasId), null); }
+
+    /** Domain settings on a project: redirect target + status code (301/302/307/308) or null to clear. */
+    public JSONObject setDomainRedirect(String projectId, String domain, String redirect, int status) throws ApiException {
+        try {
+            JSONObject b = new JSONObject();
+            if (redirect == null || redirect.isEmpty()) b.put("redirect", JSONObject.NULL); else b.put("redirect", redirect).put("redirectStatusCode", status);
+            return obj("PATCH", "/v9/projects/" + e(projectId) + "/domains/" + e(domain), b);
+        } catch (JSONException ex) { throw new ApiException(-3, ex.getMessage()); }
+    }
+
+    /** Generates an automation bypass secret for protected deployments (endpoint unverified). */
+    public JSONObject bypassSecret(String projectId) throws ApiException {
+        try { return obj("PATCH", "/v1/projects/" + e(projectId) + "/protection-bypass", new JSONObject().put("generate", new JSONObject().put("note", "GitPush"))); }
+        catch (JSONException ex) { throw new ApiException(-3, ex.getMessage()); }
+    }
+
+    /** Env var upsert helper for presets/copies: one variable. */
+    public void putEnv(String projectId, String key, String value, String type, JSONArray targets) throws ApiException {
+        try { addEnv(projectId, new JSONObject().put("key", key).put("value", value).put("type", type).put("target", targets)); }
+        catch (JSONException ex) { throw new ApiException(-3, ex.getMessage()); }
+    }
+
+    /** Changes the type of an existing env var (e.g. to "sensitive"). */
+    public void envType(String projectId, String envId, String type) throws ApiException {
+        try { updateEnv(projectId, envId, new JSONObject().put("type", type)); } catch (JSONException ex) { throw new ApiException(-3, ex.getMessage()); }
+    }
+
+    /** Sends any request to an arbitrary public URL (endpoint tester). Returns status, ms, selected headers and a body excerpt. */
+    public static Raw probe(String method, String url, java.util.Map<String, String> headers, String body) throws ApiException {
+        RequestBody rb = null;
+        if (!method.equals("GET") && !method.equals("HEAD") && !method.equals("DELETE")) rb = RequestBody.create(body == null ? "" : body, JSON);
+        Request.Builder b = new Request.Builder().url(url).header("User-Agent", "GitPush-Android");
+        if (headers != null) for (java.util.Map.Entry<String, String> h : headers.entrySet()) b.header(h.getKey(), h.getValue());
+        Request req = b.method(method, rb).build();
+        OkHttpClient c = GitHubApi.CLIENT.newBuilder().callTimeout(25, TimeUnit.SECONDS).build();
+        long t0 = System.currentTimeMillis();
+        try (Response r = c.newCall(req).execute()) {
+            Raw out = new Raw();
+            out.ms = System.currentTimeMillis() - t0;
+            out.code = r.code();
+            StringBuilder h = new StringBuilder();
+            for (String k : new String[]{"content-type", "cache-control", "x-vercel-cache", "x-vercel-id", "server", "location", "age"}) if (r.header(k) != null) h.append(k).append(": ").append(r.header(k)).append('\n');
+            out.headers = h.toString();
+            String t = r.body() == null ? "" : r.body().string();
+            out.body = t.length() > 20000 ? t.substring(0, 20000) + "\n…(truncated)" : t;
+            return out;
+        } catch (IOException ex) { throw new ApiException(-1, "Network error: " + (ex.getMessage() == null ? "request failed" : ex.getMessage())); }
+    }
+
+    /** Timed GET of a public URL: [status, ms] ([-1, -1] when unreachable). */
+    public static long[] ping(String url) {
+        Request req = new Request.Builder().url(url).header("User-Agent", "GitPush-Android").get().build();
+        OkHttpClient c = GitHubApi.CLIENT.newBuilder().callTimeout(15, TimeUnit.SECONDS).build();
+        long t0 = System.currentTimeMillis();
+        try (Response r = c.newCall(req).execute()) { return new long[]{r.code(), System.currentTimeMillis() - t0}; } catch (Exception ex) { return new long[]{-1, -1}; }
+    }
 }

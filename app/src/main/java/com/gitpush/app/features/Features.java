@@ -44,6 +44,8 @@ public final class Features {
             case "vevents": return new VercelPlus.Events();
             case "vapi": return new VercelPlus.Inspector();
             case "vtg": return new VercelPlus.Telegram();
+            case "vproject": return new VercelProject();
+            case "vtgbot": return new TelegramBot();
             case "gists": return new GistsFeature();
             case "notifs": return new NotifsFeature();
             case "starred": return new StarredFeature();

@@ -1,5 +1,6 @@
 package com.gitpush.app.features;
 
+import com.gitpush.app.FeatureActivity;
 import com.gitpush.app.GitPushApp;
 import com.gitpush.app.Transfers;
 import com.gitpush.app.data.ApiException;
@@ -421,6 +422,13 @@ public final class VercelPlus {
         }
 
         @Override public void onRow(final Row r) {
+            Ui.pickList(a, "@" + s(r.j, "username"), new String[]{"🎛  Bot control center (35 tools)", "⚙  Quick actions (webhook, test, remove…)"}, k -> {
+                if (k == 0) FeatureActivity.open(a, "vtgbot", s(r.j, "username"), "");
+                else classic(r);
+            });
+        }
+
+        private void classic(final Row r) {
             final String tok = s(r.j, "token"), user = s(r.j, "username"), project = s(r.j, "project"), secret = s(r.j, "secret");
             Ui.pickList(a, "@" + user, new String[]{"ℹ  Webhook status & troubleshooting", "🔗  Set webhook…", "⛔  Delete webhook", "💬  Send test message…", "📋  Set default commands", "🚀  Deploy / redeploy template…", "💻  Runtime logs of the project", "🗑  Remove bot from this app"}, i -> {
                 final TelegramApi t = new TelegramApi(tok);

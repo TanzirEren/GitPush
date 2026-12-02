@@ -6,11 +6,28 @@
 
 **A premium black-and-white GitHub toolkit for your phone: push, edit code, run Actions, publish releases.**
 
-`com.gitpush.app` · v2.5.0 · Android 7.0+ · Java + XML
+`com.gitpush.app` · v2.6.0 · Android 7.0+ · Java + XML
 
 </div>
 
 ---
+
+## What's new in v2.6.0 — Control Centers
+
+**Vercel project control center** (project menu → 🧭): 35 tools in one filterable list.
+- **Deploy:** instant rollback, promote any preview, deploy a branch or one commit (picked from the linked repo), cancel all running builds, clean up old deployments in the background
+- **Env:** edit all variables as `.env` text with a diff, copy to another project, compare keys, 12 service presets, bulk "make Sensitive"
+- **Domains:** add domain + www with redirect, redirect editor, alias manager, open/copy URLs
+- **Monitor:** deployment stats + build-time chart, branch overview, uptime check, background uptime monitor with notifications, runtime error scan
+- **Settings:** rename, framework, functions (region/timeout/fluid), project switches, ignored build step presets, production branch, protection center
+- **Tools:** endpoint tester, run a cron now, settings backup/restore/clone, status card, 15 dashboard deep links
+
+**Telegram bot control center** (bot → 🎛): 35 tools.
+- **Profile:** bot profile, name/descriptions per language, command menu per scope, menu button, BotFather shortcuts
+- **Messages:** rich messages with buttons, media by URL, polls, edit/delete/pin, paced broadcast to saved chats
+- **Chats:** find chat ids (webhook paused and restored), audience, chat inspector, leave chat
+- **Deploy:** 8 templates (configurable, support, GitHub→Telegram, Vercel→Telegram, scheduler, Mini App, AI, utility); no-code commands, keyword replies, welcome, anti-link, blocked words, scheduled messages; token and secret rotation; settings export/import/clone
+- **Health:** doctor, fix webhook, watchdog, end-to-end self test, activity stats, error logs, webhook options, discard queued updates
 
 ## What's new in v2.5.0 — Vercel Pro
 
